@@ -13,3 +13,16 @@ dl() {
   command rm -f "$cdfile"
   return $rc
 }
+
+# Tab completion: `dl <TAB>` offers slot numbers, not files. bash's menu
+# cannot show descriptions, so only the number is offered; `dl -s` lists
+# the names.
+if [[ ${BASH_VERSINFO[0]} -ge 4 ]]; then
+  _dl() {
+    local cur nums
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    nums=$(command dl --complete 2>/dev/null | cut -d' ' -f1)
+    COMPREPLY=($(compgen -W "$nums" -- "$cur"))
+  }
+  complete -F _dl dl
+fi

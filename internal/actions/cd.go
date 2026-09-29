@@ -34,6 +34,7 @@ func CD(env *Env, cmd cli.Command) error {
 	}
 
 	if sl.HasNote() {
+		fmt.Fprintf(env.Out, "%d %s\n", sl.Number, sl.DisplayName())
 		fmt.Fprintln(env.Out, sl.Note)
 	}
 	return nil

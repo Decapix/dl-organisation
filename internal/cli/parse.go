@@ -46,6 +46,7 @@ func Parse(argv []string) (Command, error) {
 		// which flags were seen
 		cd, set, see, edit, reset, del, path, about, rename, note bool
 		compact, move, long, quiet, version                       bool
+		complete                                                  bool
 	)
 
 	// An explicit index rather than a range loop: value-taking flags advance
@@ -110,6 +111,8 @@ func Parse(argv []string) (Command, error) {
 			edit = true
 		case "-r", "--reset":
 			reset = true
+		case "--complete":
+			complete = true
 
 		case "-n", "--name":
 			rename = true
@@ -165,6 +168,7 @@ func Parse(argv []string) (Command, error) {
 	countIf(about, ActionAbout)
 	countIf(compact, ActionCompact)
 	countIf(move, ActionMove)
+	countIf(complete, ActionComplete)
 	if !set {
 		countIf(edit, ActionEdit)
 		countIf(reset, ActionReset)

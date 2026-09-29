@@ -91,6 +91,8 @@ func Run(env *Env, cmd cli.Command) error {
 		return Move(env, cmd)
 	case cli.ActionCompact:
 		return Compact(env, cmd)
+	case cli.ActionComplete:
+		return Complete(env, cmd)
 	case cli.ActionDoctor:
 		return Doctor(env, cmd)
 	}

@@ -13,6 +13,7 @@ func TestParseTable(t *testing.T) {
 	}{
 		{"bare opens the TUI", nil, Command{Action: ActionTUI}},
 		{"bare ref is a cd", []string{"7"}, Command{Action: ActionCD, Ref: "7"}},
+		{"complete is plumbing for the shells", []string{"--complete"}, Command{Action: ActionComplete}},
 		{"named ref is a cd", []string{"exam42"}, Command{Action: ActionCD, Ref: "exam42"}},
 		{"explicit short cd", []string{"-c", "7"}, Command{Action: ActionCD, Ref: "7"}},
 		{"explicit long cd", []string{"--cd", "7"}, Command{Action: ActionCD, Ref: "7"}},

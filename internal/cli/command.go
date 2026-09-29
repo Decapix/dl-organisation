@@ -26,6 +26,7 @@ const (
 	ActionInit                  // dl init <shell>
 	ActionHelp                  // dl -h, dl <action> -h
 	ActionVersion               // dl --version
+	ActionComplete              // dl --complete; plumbing for shell tab completion
 )
 
 // String is used by help lookup and by error messages.
@@ -65,6 +66,8 @@ func (a Action) String() string {
 		return "--help"
 	case ActionVersion:
 		return "--version"
+	case ActionComplete:
+		return "--complete"
 	}
 	return "unknown"
 }

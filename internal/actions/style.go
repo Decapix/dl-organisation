@@ -6,10 +6,10 @@ import "github.com/charmbracelet/lipgloss"
 // They alternate so the eye can follow a row across its columns. They are
 // fixed values, not adaptive ones: an adaptive colour makes lipgloss ask the
 // terminal for its background on every render, which is a round trip a
-// listing does not need. White is ANSI 7, so it is whatever the user's theme
-// calls white; the grey is a light 256-colour step below it.
+// listing does not need. White is ANSI 15, so it is whatever the user's theme
+// calls bright white; the grey is a light 256-colour step below it.
 var (
-	rowColourA = lipgloss.Color("7")   // the terminal's basic white
+	rowColourA = lipgloss.Color("15")  // the terminal's bright white
 	rowColourB = lipgloss.Color("247") // soft grey
 )
 

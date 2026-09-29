@@ -12,3 +12,10 @@ function dl
     command rm -f $cdfile
     return $rc
 end
+
+# Tab completion: `dl <TAB>` offers slot numbers with their names as
+# descriptions, not the files of the current directory.
+function __dl_slots
+    command dl --complete 2>/dev/null | sed 's/ /\t/'
+end
+complete -c dl -f -a '(__dl_slots)'
