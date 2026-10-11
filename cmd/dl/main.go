@@ -10,6 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime/debug"
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
@@ -20,6 +23,7 @@ import (
 	"github.com/Decapix/dl-organisation/internal/shellinit"
 	"github.com/Decapix/dl-organisation/internal/slots"
 	"github.com/Decapix/dl-organisation/internal/tui"
+	"github.com/Decapix/dl-organisation/internal/upgrade"
 )
 
 // actions.Session must satisfy the browser's interface. The assertion lives
@@ -27,7 +31,18 @@ import (
 var _ tui.Session = (*actions.Session)(nil)
 
 // version is overridden at build time with -ldflags "-X main.version=...".
+// Left alone, it falls back to the module version "go install" records, so
+// that --version and --upgrade can tell two builds apart.
 var version = "dev"
+
+func init() {
+	if version != "dev" {
+		return
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		version = bi.Main.Version
+	}
+}
 
 // Exit codes. The shell wrapper propagates these, so `dl 7 && make` behaves.
 const (
@@ -54,7 +69,7 @@ func run(argv []string) int {
 		return exitUsage
 	}
 
-	// These three answer without touching the store, so they keep working even
+	// These answer without touching the store, so they keep working even
 	// when the config directory is unreadable.
 	switch cmd.Action {
 	case cli.ActionHelp:
@@ -71,6 +86,12 @@ func run(argv []string) int {
 		}
 		fmt.Fprint(os.Stdout, script)
 		return exitOK
+	case cli.ActionUpgrade:
+		if err := runUpgrade(); err != nil {
+			fmt.Fprintf(os.Stderr, "dl: %v\n", err)
+			return exitFailure
+		}
+		return exitOK
 	}
 
 	if err := runStoreCommand(cmd); err != nil {
@@ -78,6 +99,22 @@ func run(argv []string) int {
 		return exitFailure
 	}
 	return exitOK
+}
+
+// runUpgrade replaces the running binary with a fresh build of main.
+func runUpgrade() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("locate the dl binary: %w", err)
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	plan, err := upgrade.NewPlan(exe, os.Environ(), exec.LookPath)
+	if err != nil {
+		return err
+	}
+	return upgrade.Run(plan, version, os.Stdout, os.Stderr)
 }
 
 // runStoreCommand builds a Session and dispatches through it.

@@ -35,6 +35,7 @@ ACTIONS
 OTHER
       --move <ref> <to>   move a slot to another number
       --compact           renumber the slots to close the gaps
+      --upgrade           update dl to the latest version on GitHub
   doctor                  report slots whose path is gone
   init <shell>            print the shell integration (zsh, bash, fish)
   -h, --help              this page; -h after an action for its details
@@ -241,5 +242,20 @@ EXAMPLES
     fish   dl init fish | source      in ~/.config/fish/config.fish
 
   Without it, "dl 7" prints the path instead of moving you.
+`,
+
+	ActionUpgrade: `dl --upgrade — update dl to the latest version
+
+  Rebuilds dl from the main branch on GitHub with "go install" and
+  replaces the binary you are running, wherever it lives. It needs Go:
+  the go on your PATH, or /usr/local/go/bin/go.
+
+  The source is fetched straight from GitHub rather than through the Go
+  module proxy, so a commit pushed a minute ago is picked up at once.
+  Slots and notes are untouched.
+
+EXAMPLES
+  dl --upgrade
+  dl --version            check what you now run
 `,
 }

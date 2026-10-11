@@ -45,6 +45,9 @@ and the integration is silently never installed.
 Without the integration, `dl 7` prints the path and a hint instead of taking
 you there.
 
+To update later, run `dl --upgrade`: it rebuilds `dl` from the `main` branch
+and replaces the binary in place (Go must be installed).
+
 ## Usage
 
 ```
@@ -72,6 +75,7 @@ ACTIONS
 OTHER
       --move <ref> <to>   move a slot to another number
       --compact           renumber the slots to close the gaps
+      --upgrade           update dl to the latest version on GitHub
   doctor                  report slots whose path is gone
   init <shell>            print the shell integration (zsh, bash, fish)
   -h, --help              this page; -h after an action for its details

@@ -27,6 +27,7 @@ const (
 	ActionHelp                   // dl -h, dl <action> -h
 	ActionVersion                // dl --version
 	ActionComplete               // dl --complete; plumbing for shell tab completion
+	ActionUpgrade                // dl --upgrade
 
 	// The browser builds these two itself; the command line has no flag for
 	// them, because a group is something you draw while looking at the list.
@@ -75,6 +76,8 @@ func (a Action) String() string {
 		return "--version"
 	case ActionComplete:
 		return "--complete"
+	case ActionUpgrade:
+		return "--upgrade"
 	case ActionGroup:
 		return "group"
 	case ActionUngroup:

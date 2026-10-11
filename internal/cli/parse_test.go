@@ -69,6 +69,7 @@ func TestParseTable(t *testing.T) {
 		{"doctor", []string{"doctor"}, Command{Action: ActionDoctor}},
 		{"init", []string{"init", "zsh"}, Command{Action: ActionInit, Shell: "zsh"}},
 		{"version", []string{"--version"}, Command{Action: ActionVersion}},
+		{"upgrade", []string{"--upgrade"}, Command{Action: ActionUpgrade}},
 
 		{"global help", []string{"-h"}, Command{Action: ActionHelp, HelpFor: ActionTUI}},
 		{"global help long", []string{"--help"}, Command{Action: ActionHelp, HelpFor: ActionTUI}},
