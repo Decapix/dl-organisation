@@ -66,8 +66,9 @@ func TestSpacePicksUpAndSpaceDropsAtTheNewPosition(t *testing.T) {
 	if m.picked != 0 {
 		t.Fatalf("picked = %d after dropping, want nothing held", m.picked)
 	}
-	if m.mode != modeList {
-		t.Fatalf("mode = %v after dropping, want modeList", m.mode)
+	// The mode stays on: the next slot can be moved without pressing o.
+	if m.mode != modeOrganize {
+		t.Fatalf("mode = %v after dropping, want still modeOrganize", m.mode)
 	}
 }
 
@@ -163,8 +164,13 @@ func TestEscapeCancelsTheMove(t *testing.T) {
 	if len(f.ran) != 0 {
 		t.Fatalf("escape ran %v, want the move cancelled", f.ran)
 	}
-	if m.picked != 0 || m.mode != modeList {
+	// Escape steps back one level: out of the carry, not out of the mode.
+	if m.picked != 0 || m.mode != modeOrganize {
 		t.Fatalf("picked = %d, mode = %v after escape", m.picked, m.mode)
+	}
+	next, _ = m.Update(special(tea.KeyEsc))
+	if next.(Model).mode != modeList {
+		t.Fatalf("a second escape left mode = %v, want modeList", next.(Model).mode)
 	}
 }
 

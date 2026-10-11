@@ -45,6 +45,16 @@ func (s *Session) Slots() ([]slots.Slot, error) {
 	return store.All(), nil
 }
 
+// Groups reads the store's groups the same way Slots reads its slots.
+func (s *Session) Groups() ([]slots.Group, error) {
+	store, err := slots.Open(s.Dir)
+	if err != nil {
+		return nil, err
+	}
+	defer store.Close()
+	return store.Groups(), nil
+}
+
 // Run executes one command, writing the action's output to out.
 //
 // The store is opened for update only when the action writes without first
@@ -95,7 +105,8 @@ func writesStore(cmd cli.Command) bool {
 	case cli.ActionSet:
 		return !cmd.Edit
 	case cli.ActionReset, cli.ActionDelete, cli.ActionRename,
-		cli.ActionSetNote, cli.ActionCompact, cli.ActionMove:
+		cli.ActionSetNote, cli.ActionCompact, cli.ActionMove,
+		cli.ActionGroup, cli.ActionUngroup, cli.ActionGroupName:
 		return true
 	}
 	return false

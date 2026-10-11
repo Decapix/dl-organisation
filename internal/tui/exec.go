@@ -15,13 +15,18 @@ import (
 type editCommand struct {
 	session Session
 	ref     string
+	action  cli.Action // ActionEdit when zero: the slot's own note
 }
 
 // Run performs the edit. The action's own editor attaches to os.Stdin and
 // os.Stdout, which at this point are the real terminal bubbletea has just
 // released, so the Set* methods below have nothing to do.
 func (c *editCommand) Run() error {
-	return c.session.Run(cli.Command{Action: cli.ActionEdit, Ref: c.ref}, io.Discard)
+	action := c.action
+	if action == 0 {
+		action = cli.ActionEdit
+	}
+	return c.session.Run(cli.Command{Action: action, Ref: c.ref}, io.Discard)
 }
 
 // SetStdin, SetStdout and SetStderr satisfy tea.ExecCommand. They are no-ops

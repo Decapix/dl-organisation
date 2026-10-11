@@ -23,6 +23,7 @@ import (
 // implements it; the tests use a fake.
 type Session interface {
 	Slots() ([]slots.Slot, error)
+	Groups() ([]slots.Group, error)
 	Run(cmd cli.Command, out io.Writer) error
 	CurrentDir() string // what `a` would save
 	HomeDir() string    // for shortening paths for display
@@ -135,9 +136,10 @@ func notePaneHeight(width, height int) int {
 type Model struct {
 	session Session
 
-	slots  []slots.Slot // everything the store holds
-	view   []row        // the lines on screen: slots, and the holes between them
-	cursor int          // index into view
+	slots  []slots.Slot  // everything the store holds
+	groups []slots.Group // the store's groups, lettered
+	view   []row         // the lines on screen: slots, and the holes between them
+	cursor int           // index into view
 
 	// top is the first row of view that is on screen. The list is windowed
 	// rather than drawn whole: a full-screen program that renders more lines
@@ -155,8 +157,12 @@ type Model struct {
 	// than the screen can be scrolled rather than truncated.
 	note viewport.Model
 
-	// rename is the inline input shown by `n`.
-	rename textinput.Model
+	// rename is the inline input shown by `n`. renameGroup is set when it
+	// names the group under the cursor rather than the slot, which is what
+	// n does in organize mode.
+	rename       textinput.Model
+	renameGroup  bool
+	renameReturn mode // where a group rename goes back to
 
 	// confirmPrompt is the question shown in modeConfirm, and confirmCmd is
 	// what answering yes would run. A single keystroke destroying something
@@ -164,11 +170,23 @@ type Model struct {
 	confirmPrompt string
 	confirmCmd    cli.Command
 
+	// confirmGroupCmd, when set, is a second answer: g runs it, and s runs
+	// confirmCmd. It is how d inside a group asks which of the two to
+	// delete. confirmReturn is the mode to go back to afterwards, so that a
+	// delete from organize mode does not drop you out of it.
+	confirmGroupCmd *cli.Command
+	confirmReturn   mode
+
 	// picked is the slot number being carried in organize mode, or 0 when
 	// nothing is held. Reordering is a two-step gesture — pick up, move,
 	// put down — because a one-shot "move slot 7 to 2" is hard to aim
 	// without seeing the list slide.
 	picked int
+
+	// anchor is the row a group selection started on, when selecting is
+	// set. The selection runs from there to the cursor, either way round.
+	anchor    int
+	selecting bool
 
 	width, height int
 
@@ -208,10 +226,12 @@ func (m Model) slotExists(sl slots.Slot) bool {
 // Init loads the slots.
 func (m Model) Init() tea.Cmd { return m.reload() }
 
-// reloadMsg carries a fresh slot list, or the error that stopped it.
+// reloadMsg carries a fresh slot list and its groups, or the error that
+// stopped it.
 type reloadMsg struct {
-	slots []slots.Slot
-	err   error
+	slots  []slots.Slot
+	groups []slots.Group
+	err    error
 }
 
 // reload re-reads the store. It is a command rather than a direct call so
@@ -220,7 +240,11 @@ type reloadMsg struct {
 func (m Model) reload() tea.Cmd {
 	return func() tea.Msg {
 		got, err := m.session.Slots()
-		return reloadMsg{slots: got, err: err}
+		if err != nil {
+			return reloadMsg{err: err}
+		}
+		groups, err := m.session.Groups()
+		return reloadMsg{slots: got, groups: groups, err: err}
 	}
 }
 
@@ -259,7 +283,7 @@ func (m *Model) applyFilter() {
 	if q := m.filter.Value(); q != "" {
 		m.view = slotRows(filterSlots(m.slots, q))
 	} else {
-		m.view = buildRows(m.slots)
+		m.view = withGroupHeaders(buildRows(m.slots), m.groups)
 	}
 	m.clampCursor()
 	m.scrollToCursor()
@@ -270,9 +294,31 @@ func (m *Model) applyFilter() {
 // top, so moving to another slot never lands you halfway down its note.
 func (m *Model) syncNote() {
 	r := m.selectedRow()
+	// Inside a group, the group's own name and note head the pane: they are
+	// what the slots under the letter have in common.
+	head := ""
+	if g, ok := m.groupAt(r.from); ok && r.from > 0 {
+		head = styleHeader.Render("group "+g.Letter) + "  " + g.Name + "\n"
+		if g.HasNote() {
+			head += g.Note + "\n"
+		}
+		head += styleDim.Render("───") + "\n"
+	}
 	switch {
+	case r.header():
+		g := *r.group
+		body := styleHeader.Render("group "+g.Letter) + "  " + g.Name + "\n"
+		if g.Name == "" {
+			body = styleHeader.Render("group "+g.Letter) + "  " + styleDim.Render("no name — n to give it one") + "\n"
+		}
+		if g.HasNote() {
+			body += "\n" + g.Note
+		} else {
+			body += "\n" + styleDim.Render("no description — e to write one")
+		}
+		m.note.SetContent(body)
 	case r.slot != nil:
-		m.note.SetContent(r.slot.Note)
+		m.note.SetContent(head + r.slot.Note)
 	case r.collapsed():
 		m.note.SetContent(fmt.Sprintf("slots %d to %d are empty", r.from, r.to))
 	case r.from > 0:
@@ -333,6 +379,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.slots = msg.slots
+		m.groups = msg.groups
 		m.applyFilter()
 		return m, nil
 
@@ -422,6 +469,9 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.run(cli.Command{Action: cli.ActionSet})
 
 	case "d":
+		if m.selectedRow().header() {
+			return m.askDelete()
+		}
 		sl := m.selected()
 		if sl == nil {
 			m.status = m.emptyRowMessage("delete")
@@ -444,6 +494,9 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case "e":
+		if m.selectedRow().header() {
+			return m.editGroupNote()
+		}
 		sl := m.selected()
 		if sl == nil {
 			m.status = m.emptyRowMessage("edit")
@@ -455,6 +508,9 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		)
 
 	case "n":
+		if m.selectedRow().header() {
+			return m.startGroupRename()
+		}
 		sl := m.selected()
 		if sl == nil {
 			m.status = m.emptyRowMessage("rename")
@@ -469,8 +525,11 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "o":
 		// Organize mode exists so that space is unambiguous: in the main
 		// keymap it would be one stray thumb away from rearranging the list.
+		// It stays on until you leave it, so moving several slots and
+		// drawing groups is one session, not one o per gesture.
 		m.mode = modeOrganize
 		m.picked = 0
+		m.selecting = false
 		return m, nil
 
 	case "c":
@@ -519,29 +578,78 @@ func firstLine(s string) string {
 
 // handleConfirmKey takes the y/N answer. Anything but y cancels, so a
 // mistyped key is always the safe outcome.
+//
+// When there is a group answer as well, s and g pick between the two and
+// anything else cancels.
 func (m Model) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	m.mode = modeList
-	pending := m.confirmCmd
+	m.mode = m.confirmReturn
+	pending, group := m.confirmCmd, m.confirmGroupCmd
 	m.confirmPrompt = ""
 	m.confirmCmd = cli.Command{}
-	if msg.String() != "y" && msg.String() != "Y" {
-		m.status = "cancelled"
+	m.confirmGroupCmd = nil
+	m.confirmReturn = modeList
+	switch k := msg.String(); {
+	case group != nil && k == "g":
+		return m.run(*group)
+	case group != nil && k == "s" && pending.Action != 0:
+		return m.run(pending)
+	case group == nil && (k == "y" || k == "Y"):
+		return m.run(pending)
+	}
+	m.status = "cancelled"
+	return m, nil
+}
+
+// askDelete is d in organize mode. Outside a group it is the list's delete;
+// inside one it asks whether the slot or the group goes. Deleting a group
+// dissolves it: its slots stay, because removing several directories'
+// worth of notes on one keystroke is not a thing to do by accident.
+func (m Model) askDelete() (tea.Model, tea.Cmd) {
+	r := m.selectedRow()
+	g, grouped := m.groupAt(r.from)
+	sl := r.slot
+	if sl == nil && !grouped {
+		m.status = m.emptyRowMessage("delete")
 		return m, nil
 	}
-	return m.run(pending)
+	m.confirmReturn = m.mode
+	m.mode = modeConfirm
+	if sl != nil {
+		m.confirmCmd = cli.Command{Action: cli.ActionDelete, Ref: strconv.Itoa(sl.Number)}
+	}
+	if !grouped {
+		m.confirmPrompt = fmt.Sprintf("delete slot %d (%s)? [y/N]", sl.Number, sl.DisplayName())
+		return m, nil
+	}
+	m.confirmGroupCmd = &cli.Command{Action: cli.ActionUngroup, Ref: strconv.Itoa(r.from)}
+	if sl == nil {
+		m.confirmPrompt = fmt.Sprintf("delete group %s (%s), keeping its slots? [g/N]",
+			g.Letter, g.DisplayName())
+		return m, nil
+	}
+	m.confirmPrompt = fmt.Sprintf("delete [s]lot %d (%s) or [g]roup %s (slots kept)? [s/g/N]",
+		sl.Number, sl.DisplayName(), g.Letter)
+	return m, nil
 }
 
 // handleRenameKey takes the new name.
 func (m Model) handleRenameKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "ctrl+c":
-		m.mode = modeList
-		m.rename.Blur()
+		m = m.endRename()
 		return m, nil
 	case "enter":
+		if m.renameGroup {
+			name := m.rename.Value()
+			m = m.endRename()
+			return m.run(cli.Command{
+				Action: cli.ActionGroupName,
+				Ref:    strconv.Itoa(m.selectedRow().from),
+				Name:   name,
+			})
+		}
 		sl := m.selected()
-		m.mode = modeList
-		m.rename.Blur()
+		m = m.endRename()
 		if sl == nil {
 			return m, nil
 		}
@@ -554,6 +662,19 @@ func (m Model) handleRenameKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	m.rename, cmd = m.rename.Update(msg)
 	return m, cmd
+}
+
+// endRename closes the name input and goes back to the mode it was opened
+// from: a slot is named from the list, a group from either.
+func (m Model) endRename() Model {
+	m.mode = modeList
+	if m.renameGroup {
+		m.mode = m.renameReturn
+	}
+	m.renameGroup = false
+	m.rename.Blur()
+	m.rename.Prompt = "name: "
+	return m
 }
 
 // handleFilterKey feeds the query input and refilters on every keystroke, so
@@ -579,35 +700,159 @@ func (m Model) handleFilterKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// handleOrganizeKey is the pick-up / put-down loop.
+// handleOrganizeKey is the editing loop: moving slots and drawing groups.
 //
 // Space picks the slot under the cursor up and, on the second press, puts it
 // where the cursor is now. Everything in between is ordinary navigation, so
-// you watch the list while you aim.
+// you watch the list while you aim. v starts a selection, g turns it into a
+// group, u dissolves the group under the cursor. The mode stays on after
+// each of these; esc steps back one level — out of a carry or a selection
+// first, out of the mode last.
 func (m Model) handleOrganizeKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	// g is "first slot" everywhere else; while a selection is open it means
+	// "group", which is the only thing a selection is for.
+	if m.selecting && msg.String() == "g" {
+		return m.makeGroup()
+	}
 	if moved, ok := m.moveCursor(msg.String()); ok {
 		return moved, nil
 	}
 	switch msg.String() {
 	case "ctrl+c":
 		return m, tea.Quit
-	case "esc", "q":
-		m.mode = modeList
-		m.picked = 0
+	case "esc":
+		switch {
+		case m.picked != 0:
+			m.picked = 0
+			m.status = "move cancelled"
+		case m.selecting:
+			m.selecting = false
+		default:
+			m.mode = modeList
+		}
 		return m, nil
-	case "o":
-		// A toggle while empty-handed; while carrying, o would be an odd way
-		// to abandon a move, so it cancels like escape.
+	case "q", "o":
 		m.mode = modeList
 		m.picked = 0
+		m.selecting = false
 		return m, nil
 	case " ", "space":
+		if m.selecting {
+			m.status = "finish the selection first: g groups it, esc drops it"
+			return m, nil
+		}
 		if m.picked == 0 {
 			return m.pickUp()
 		}
 		return m.putDown()
+	case "v":
+		if m.picked != 0 {
+			return m, nil
+		}
+		if m.filter.Value() != "" {
+			m.status = "clear the filter to draw a group: it hides the empty rows"
+			return m, nil
+		}
+		m.selecting = !m.selecting
+		m.anchor = m.cursor
+		return m, nil
+	case "u":
+		return m.ungroup()
+	case "d":
+		if m.picked != 0 || m.selecting {
+			return m, nil
+		}
+		return m.askDelete()
+	case "n":
+		return m.startGroupRename()
+	case "e":
+		return m.editGroupNote()
 	}
 	return m, nil
+}
+
+// startGroupRename opens the name input on the group under the cursor. It
+// is n on a group's header, and n anywhere inside a group in organize mode.
+func (m Model) startGroupRename() (tea.Model, tea.Cmd) {
+	g, ok := m.groupAt(m.selectedRow().from)
+	if !ok {
+		m.status = "not in a group — n names the group under the cursor here"
+		return m, nil
+	}
+	m.renameReturn = m.mode
+	m.mode = modeRename
+	m.renameGroup = true
+	m.rename.Prompt = "group " + g.Letter + " name: "
+	m.rename.SetValue(g.Name)
+	m.rename.CursorEnd()
+	m.rename.Focus()
+	return m, textinput.Blink
+}
+
+// editGroupNote opens the group's note in the editor.
+func (m Model) editGroupNote() (tea.Model, tea.Cmd) {
+	r := m.selectedRow()
+	if _, ok := m.groupAt(r.from); !ok {
+		m.status = "not in a group — e edits the group's note here"
+		return m, nil
+	}
+	return m, tea.Exec(
+		&editCommand{session: m.session, ref: strconv.Itoa(r.from), action: cli.ActionGroupEdit},
+		func(err error) tea.Msg { return editFinishedMsg{err: err} },
+	)
+}
+
+// selection is the stretch of rows between the anchor and the cursor, in
+// view order. ok is false when nothing is being selected.
+func (m Model) selection() (lo, hi int, ok bool) {
+	if !m.selecting {
+		return 0, 0, false
+	}
+	lo, hi = m.anchor, m.cursor
+	if lo > hi {
+		lo, hi = hi, lo
+	}
+	if lo < 0 || hi >= len(m.view) {
+		return 0, 0, false
+	}
+	return lo, hi, true
+}
+
+// makeGroup turns the selection into a group.
+func (m Model) makeGroup() (tea.Model, tea.Cmd) {
+	lo, hi, ok := m.selection()
+	if !ok {
+		return m, nil
+	}
+	m.selecting = false
+	return m.run(cli.Command{
+		Action: cli.ActionGroup,
+		Ref:    strconv.Itoa(m.view[lo].from),
+		To:     strconv.Itoa(m.view[hi].to),
+	})
+}
+
+// ungroup dissolves the group under the cursor.
+func (m Model) ungroup() (tea.Model, tea.Cmd) {
+	r := m.selectedRow()
+	if r.from == 0 {
+		return m, nil
+	}
+	if _, ok := m.groupAt(r.from); !ok {
+		m.status = "not in a group"
+		return m, nil
+	}
+	return m.run(cli.Command{Action: cli.ActionUngroup, Ref: strconv.Itoa(r.from)})
+}
+
+// groupAt is the group slot number n sits in.
+func (m Model) groupAt(n int) (slots.Group, bool) {
+	for _, g := range m.groups {
+		if g.Contains(n) {
+			return g, true
+		}
+	}
+	return slots.Group{}, false
 }
 
 // pickUp takes the slot under the cursor into hand.
@@ -634,7 +879,6 @@ func (m Model) putDown() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	held := m.picked
-	m.mode = modeList
 	m.picked = 0
 	if r.from == held {
 		return m, nil // put back where it came from
@@ -650,6 +894,8 @@ func (m Model) putDown() (tea.Model, tea.Cmd) {
 func (m Model) emptyRowMessage(verb string) string {
 	r := m.selectedRow()
 	switch {
+	case r.header():
+		return fmt.Sprintf("group %s's own line — n names it, e edits its note, d deletes it", r.group.Letter)
 	case r.collapsed():
 		return fmt.Sprintf("slots %d to %d are empty — nothing to %s", r.from, r.to, verb)
 	case r.from > 0:

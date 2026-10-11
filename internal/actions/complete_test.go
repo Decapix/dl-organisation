@@ -9,7 +9,8 @@ import (
 )
 
 // The shell scripts feed --complete straight into their completion menus, so
-// the output must be exactly one "number name" line per slot — nothing else.
+// the output must be exactly one "word<TAB>display<TAB>description" line per
+// candidate — nothing else.
 func TestCompleteListsNumbersAndNames(t *testing.T) {
 	env, out, _ := testEnv(t)
 	env.Store.Put(slots.Slot{Number: 7, Name: "exam42", Path: "/tmp/a"})
@@ -18,7 +19,7 @@ func TestCompleteListsNumbersAndNames(t *testing.T) {
 	if err := Run(env, cli.Command{Action: cli.ActionComplete}); err != nil {
 		t.Fatal(err)
 	}
-	want := "7 exam42\n8 some dir\n"
+	want := "7\t7 -- exam42\texam42\n8\t8 -- some dir\tsome dir\n"
 	if out.String() != want {
 		t.Fatalf("complete output = %q, want %q", out.String(), want)
 	}

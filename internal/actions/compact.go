@@ -37,6 +37,16 @@ func Compact(env *Env, cmd cli.Command) error {
 		return nil
 	}
 
+	// Groups ride along: compacting keeps the order, so a group's members
+	// stay neighbours under their new numbers.
+	before := env.Store.GroupMembership()
+	after := map[int]int{}
+	for i, sl := range all {
+		if id, ok := before[sl.Number]; ok {
+			after[renumbered[i].Number] = id
+		}
+	}
+
 	// Clear first, then write: renumbering in place would overwrite a slot
 	// whose own new number has not been assigned yet.
 	for _, sl := range all {
@@ -45,6 +55,7 @@ func Compact(env *Env, cmd cli.Command) error {
 	for _, sl := range renumbered {
 		env.Store.Put(sl)
 	}
+	env.Store.RestoreGroups(after)
 	if err := saveChanges(env); err != nil {
 		return err
 	}

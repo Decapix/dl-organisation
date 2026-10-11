@@ -121,7 +121,7 @@ func TestSetWithNote(t *testing.T) {
 	}
 }
 
-// -r runs before -n and -m, so `dl -z 7 -r -n new` leaves the new name in
+// -r runs before -n and -m, so `dl -s 7 -r -n new` leaves the new name in
 // place rather than wiping it.
 func TestSetResetThenNameKeepsTheNewName(t *testing.T) {
 	env, _, _ := testEnv(t)
@@ -189,7 +189,7 @@ func TestSetRejectsAnOutOfRangeSlot(t *testing.T) {
 	}
 }
 
-// A name may be used as the ref for --set, so `dl -z exam42` re-points an
+// A name may be used as the ref for --set, so `dl -s exam42` re-points an
 // existing named slot without having to remember its number.
 func TestSetAcceptsANameAsTheRef(t *testing.T) {
 	env, _, _ := testEnv(t)

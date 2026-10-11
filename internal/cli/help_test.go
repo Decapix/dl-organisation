@@ -27,7 +27,7 @@ func TestEveryActionHasHelp(t *testing.T) {
 func TestGlobalHelpListsEveryAction(t *testing.T) {
 	got := Help(ActionTUI)
 	for _, want := range []string{
-		"--cd", "--set", "--see", "--edit", "--reset", "--delete", "--path",
+		"--cd", "--set", "--list", "--edit", "--reset", "--delete", "--path",
 		"--name", "--note", "--move", "--compact", "doctor", "init", "--help", "--version",
 	} {
 		if !strings.Contains(got, want) {
@@ -38,7 +38,7 @@ func TestGlobalHelpListsEveryAction(t *testing.T) {
 
 func TestActionHelpHasOptionsAndExamples(t *testing.T) {
 	got := Help(ActionSet)
-	for _, want := range []string{"OPTIONS", "EXAMPLES", "-n, --name", "-r, --reset", "dl -z 7"} {
+	for _, want := range []string{"OPTIONS", "EXAMPLES", "-n, --name", "-r, --reset", "dl -s 7"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("--set help does not contain %q", want)
 		}

@@ -9,9 +9,9 @@ var validShells = map[string]bool{"zsh": true, "bash": true, "fish": true}
 //
 // The grammar has two rules no flag library expresses well:
 //
-//  1. -n, -m, -e and -r are modifiers of -z; without -z each is an action of
+//  1. -n, -m, -e and -r are modifiers of -s; without -s each is an action of
 //     its own. Whether -n consumes the next token therefore depends on a flag
-//     that may appear after it, which is why argv is pre-scanned for -z.
+//     that may appear after it, which is why argv is pre-scanned for -s.
 //  2. A bare argument means --cd, so `dl 7` stays four keystrokes.
 //
 // Action flags never consume a value; references are always positionals. That
@@ -33,7 +33,7 @@ func Parse(argv []string) (Command, error) {
 	// Rule 1's pre-scan.
 	setMode := false
 	for _, tok := range argv {
-		if tok == "-z" || tok == "--set" {
+		if tok == "-s" || tok == "--set" {
 			setMode = true
 			break
 		}
@@ -89,9 +89,9 @@ func Parse(argv []string) (Command, error) {
 			version = true
 		case "-c", "--cd":
 			cd = true
-		case "-z", "--set":
+		case "-s", "--set":
 			set = true
-		case "-s", "--see":
+		case "-l", "--list":
 			see = true
 		case "--compact":
 			compact = true
@@ -103,7 +103,7 @@ func Parse(argv []string) (Command, error) {
 			path = true
 		case "-a", "--about":
 			about = true
-		case "-l", "--long":
+		case "-v", "--long":
 			long = true
 		case "-q", "--quiet":
 			quiet = true
@@ -116,7 +116,7 @@ func Parse(argv []string) (Command, error) {
 
 		case "-n", "--name":
 			rename = true
-			// As a modifier of -z the name is this flag's operand; as a
+			// As a modifier of -s the name is this flag's operand; as a
 			// standalone action it is a positional, so that `dl -n 7 exam42`
 			// reads left to right.
 			if setMode {
@@ -151,7 +151,7 @@ func Parse(argv []string) (Command, error) {
 		i++
 	}
 
-	// Decide the action. -e, -r, -n and -m count as actions only when -z is
+	// Decide the action. -e, -r, -n and -m count as actions only when -s is
 	// absent.
 	actions := 0
 	countIf := func(b bool, a Action) {
@@ -211,12 +211,12 @@ func Parse(argv []string) (Command, error) {
 // validate checks the positional count and the flag combinations for the
 // chosen action, and moves the positionals into the Command.
 func validate(cmd *Command, pos []string, long, quiet bool) error {
-	// -l and -q belong to --see only, and are mutually exclusive there.
+	// -v and -q belong to --list only, and are mutually exclusive there.
 	if (long || quiet) && cmd.Action != ActionSee {
-		return usagef(cmd.Action, "-l and -q only apply to --see")
+		return usagef(cmd.Action, "-v and -q only apply to --list")
 	}
 	if long && quiet {
-		return usagef(ActionSee, "-l and -q cannot be combined")
+		return usagef(ActionSee, "-v and -q cannot be combined")
 	}
 
 	want := func(n int, what string) error {
@@ -227,7 +227,25 @@ func validate(cmd *Command, pos []string, long, quiet bool) error {
 	}
 
 	switch cmd.Action {
-	case ActionCD, ActionAbout, ActionEdit, ActionReset, ActionDelete, ActionPath:
+	case ActionCD:
+		// `dl a 7` is a cd scoped to a group: the shape tab completion
+		// builds when you pick a group first and then one of its slots.
+		if len(pos) == 2 {
+			cmd.Group, cmd.Ref = pos[0], pos[1]
+			return nil
+		}
+		if err := want(1, "a slot reference, or a group and a slot"); err != nil {
+			return err
+		}
+		cmd.Ref = pos[0]
+	case ActionComplete:
+		if len(pos) > 1 {
+			return usagef(ActionComplete, "--complete takes at most a group")
+		}
+		if len(pos) == 1 {
+			cmd.Group = pos[0]
+		}
+	case ActionAbout, ActionEdit, ActionReset, ActionDelete, ActionPath:
 		if err := want(1, "exactly one slot reference"); err != nil {
 			return err
 		}

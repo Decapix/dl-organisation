@@ -70,7 +70,7 @@ func Set(env *Env, cmd cli.Command) error {
 	if existed && previousPath != "" && previousPath != sl.Path {
 		fmt.Fprintf(env.Out, "  was %s\n", slots.ShortPath(previousPath, env.Home))
 		if !cmd.Reset && (sl.Name != "" || sl.HasNote()) {
-			fmt.Fprintf(env.Out, "  name and note kept — dl -e %d to update, dl -z %d -r to start clean\n",
+			fmt.Fprintf(env.Out, "  name and note kept — dl -e %d to update, dl -s %d -r to start clean\n",
 				number, number)
 		}
 	}

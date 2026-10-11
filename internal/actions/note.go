@@ -147,5 +147,8 @@ func validateName(env *Env, number int, name string) error {
 			return fmt.Errorf("slot %d is already named %q", other.Number, other.Name)
 		}
 	}
+	if g, ok := env.Store.GroupByName(name); ok {
+		return fmt.Errorf("group %s is already named %q", g.Letter, g.Name)
+	}
 	return nil
 }

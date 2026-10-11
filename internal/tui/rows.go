@@ -12,22 +12,26 @@ import (
 const collapseRun = 3
 
 // row is one line of the list. It is either a slot, a single empty slot
-// number, or a collapsed stretch of empty ones.
+// number, a collapsed stretch of empty ones, or the header of a group.
 //
 // Empty rows exist because the numbers are the interface: after deleting slot
 // 5, seeing that 5 is now free is what tells you the number is available
 // again.
 type row struct {
-	slot *slots.Slot // nil for an empty row
-	from int         // first slot number the row covers
-	to   int         // last one; equal to from unless the row is collapsed
+	slot  *slots.Slot  // nil for an empty row or a group header
+	group *slots.Group // set on a group's header row only
+	from  int          // first slot number the row covers
+	to    int          // last one; equal to from unless the row is collapsed
 }
 
 // empty reports whether the row stands for free slot numbers.
-func (r row) empty() bool { return r.slot == nil }
+func (r row) empty() bool { return r.slot == nil && r.group == nil }
+
+// header reports whether the row is a group's own line.
+func (r row) header() bool { return r.group != nil }
 
 // collapsed reports whether the row stands for more than one free number.
-func (r row) collapsed() bool { return r.slot == nil && r.to > r.from }
+func (r row) collapsed() bool { return r.empty() && r.to > r.from }
 
 // label is what a collapsed run reads as.
 func (r row) label() string {
@@ -86,4 +90,23 @@ func slotRows(all []slots.Slot) []row {
 		rows = append(rows, row{slot: &all[i], from: all[i].Number, to: all[i].Number})
 	}
 	return rows
+}
+
+// withGroupHeaders puts each group's own line above its first slot. The
+// header covers the group's first number, so the keys that act on "the
+// group under the cursor" work on it as on any of its slots.
+func withGroupHeaders(rows []row, groups []slots.Group) []row {
+	if len(groups) == 0 {
+		return rows
+	}
+	out := make([]row, 0, len(rows)+len(groups))
+	for _, r := range rows {
+		for i := range groups {
+			if r.slot != nil && r.from == groups[i].From {
+				out = append(out, row{group: &groups[i], from: groups[i].From, to: groups[i].From})
+			}
+		}
+		out = append(out, r)
+	}
+	return out
 }

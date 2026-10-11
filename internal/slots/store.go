@@ -26,14 +26,16 @@ var ErrReadOnly = errors.New("store is open read-only; use OpenForUpdate")
 type fileFormat struct {
 	Version int             `json:"version"`
 	Slots   map[string]Slot `json:"slots"`
+	Groups  []Group         `json:"groups,omitempty"`
 }
 
 // Store holds every slot in memory. A command loads it once, mutates it, and
 // calls Save exactly once, so there is no partial-write window.
 type Store struct {
-	dir  string
-	data map[int]Slot
-	lock *lockFile // nil when opened read-only
+	dir    string
+	data   map[int]Slot
+	groups []Group
+	lock   *lockFile // nil when opened read-only
 }
 
 // DefaultDir is where the store lives: $DL_DIR when set, otherwise
@@ -127,6 +129,7 @@ func (s *Store) load() error {
 		sl.Number = n // Number is not serialised; restore it from the key.
 		s.data[n] = sl
 	}
+	s.groups = normalizeGroups(f.Groups, s.data)
 	return nil
 }
 
@@ -136,7 +139,7 @@ func (s *Store) Save() error {
 	if s.lock == nil {
 		return ErrReadOnly
 	}
-	f := fileFormat{Version: SchemaVersion, Slots: map[string]Slot{}}
+	f := fileFormat{Version: SchemaVersion, Slots: map[string]Slot{}, Groups: s.Groups()}
 	for n, sl := range s.data {
 		f.Slots[strconv.Itoa(n)] = sl
 	}
@@ -207,7 +210,7 @@ func (s *Store) All() []Slot {
 	return out
 }
 
-// FirstFree is the lowest unoccupied slot number, used by `dl -z` with no ref.
+// FirstFree is the lowest unoccupied slot number, used by `dl -s` with no ref.
 func (s *Store) FirstFree() (int, error) {
 	for n := MinSlot; n <= MaxSlot; n++ {
 		if _, taken := s.data[n]; !taken {

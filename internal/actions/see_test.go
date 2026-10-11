@@ -17,7 +17,7 @@ func TestSeeEmptyStore(t *testing.T) {
 	if err := Run(env, cli.Command{Action: cli.ActionSee}); err != nil {
 		t.Fatal(err)
 	}
-	want := "no slots yet — save one with: dl -z\n"
+	want := "no slots yet — save one with: dl -s\n"
 	if out.String() != want {
 		t.Fatalf("output = %q, want %q", out.String(), want)
 	}

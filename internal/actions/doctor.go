@@ -26,7 +26,7 @@ func Doctor(env *Env, cmd cli.Command) error {
 	for _, sl := range dead {
 		fmt.Fprintf(env.Out, "  %d  %s\n", sl.Number, sl.DisplayName())
 		fmt.Fprintf(env.Out, "     %s\n", sl.Path)
-		fmt.Fprintf(env.Out, "     repoint: cd <somewhere> && dl -z %d      drop: dl -d %d\n\n",
+		fmt.Fprintf(env.Out, "     repoint: cd <somewhere> && dl -s %d      drop: dl -d %d\n\n",
 			sl.Number, sl.Number)
 	}
 	return nil

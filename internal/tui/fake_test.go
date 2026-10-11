@@ -11,7 +11,8 @@ import (
 // fakeSession records the commands the model issues and serves a fixed slot
 // list, so every interaction test runs without a store or a filesystem.
 type fakeSession struct {
-	slots []slots.Slot
+	slots  []slots.Slot
+	groups []slots.Group
 	// ran is every command Run was called with, in order.
 	ran []cli.Command
 	// err, when non-nil, is what Run returns.
@@ -30,6 +31,8 @@ func (f *fakeSession) Slots() ([]slots.Slot, error) {
 	}
 	return f.slots, nil
 }
+
+func (f *fakeSession) Groups() ([]slots.Group, error) { return f.groups, nil }
 
 func (f *fakeSession) Run(cmd cli.Command, out io.Writer) error {
 	f.ran = append(f.ran, cmd)

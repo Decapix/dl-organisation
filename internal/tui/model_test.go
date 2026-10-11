@@ -23,6 +23,7 @@ func newTestModel(f *fakeSession) Model {
 	// behaviour rather than on what happens to exist.
 	m.exists = func(string) bool { return true }
 	m.slots = f.slots
+	m.groups = f.groups
 	m.applyFilter()
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 	return updated.(Model)

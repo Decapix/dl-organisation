@@ -98,12 +98,17 @@ func (m Model) renderList() string {
 	}
 	window := m.view[m.top:end]
 
+	selLo, selHi, selecting := m.selection()
+
 	var b strings.Builder
 	for j, r := range window {
 		i := m.top + j
 		cursor := "  "
-		if i == m.cursor {
+		switch {
+		case i == m.cursor:
 			cursor = styleCursor.Render("▸ ")
+		case selecting && i >= selLo && i <= selHi:
+			cursor = styleStatus.Render("▌ ") // inside the group being drawn
 		}
 		b.WriteString(truncate(cursor+m.renderRow(r, numWidth, nameWidth), width))
 		if j < len(window)-1 {
@@ -115,13 +120,17 @@ func (m Model) renderList() string {
 
 // renderRow draws one line: a slot, or the free number(s) in its place.
 func (m Model) renderRow(r row, numWidth, nameWidth int) string {
+	if r.header() {
+		return m.renderGroupHeader(*r.group)
+	}
+	group := m.groupColumn(r)
 	if r.slot == nil {
 		// A collapsed run has no single number to sit in the number column,
 		// so it gets an ellipsis there and states its range instead.
 		if r.collapsed() {
-			return "  " + fmt.Sprintf("%*s", numWidth, "⋯") + "  " + styleDim.Render(r.label())
+			return "  " + group + fmt.Sprintf("%*s", numWidth, "⋯") + "  " + styleDim.Render(r.label())
 		}
-		return "  " + styleDim.Render(fmt.Sprintf("%*d", numWidth, r.from)) + "  " +
+		return "  " + group + styleDim.Render(fmt.Sprintf("%*d", numWidth, r.from)) + "  " +
 			styleDim.Render(r.label())
 	}
 
@@ -142,11 +151,60 @@ func (m Model) renderRow(r row, numWidth, nameWidth int) string {
 
 	// Elide the path rather than letting truncate cut its tail: the tail is
 	// the part that identifies the project.
-	used := 2 + 1 + 1 + numWidth + 2 + nameWidth + 2
+	used := 2 + 1 + 1 + lipgloss.Width(group) + numWidth + 2 + nameWidth + 2
 	short := slots.ShortPath(sl.Path, m.session.HomeDir())
 	path := styleDim.Render(elidePath(short, listPaneWidth(m.width)-used))
 
-	return mark + " " + number + "  " + name + "  " + path
+	return mark + " " + group + number + "  " + name + "  " + path
+}
+
+// groupColumn is the group tree drawn before the number: the letter on a
+// group's first slot, a line through the rest, a corner on its last. It is
+// absent altogether while there are no groups, so that a store without any
+// looks exactly as it did before groups existed.
+//
+// With the full list each group has a header line carrying its letter, so
+// the column under it is only the line and the corner. A filtered list has
+// no headers, and puts the letter back on the group's first slot.
+func (m Model) groupColumn(r row) string {
+	if len(m.groups) == 0 {
+		return ""
+	}
+	if m.filter.Value() != "" {
+		return styleHeader.Render(slots.GroupMark(m.groups, r.from)) + " "
+	}
+	g, ok := m.groupAt(r.from)
+	switch {
+	case !ok:
+		return "  "
+	case r.from == g.To:
+		return styleHeader.Render(slots.GlyphGroupEnd) + " "
+	default:
+		return styleHeader.Render(slots.GlyphGroupMiddle) + " "
+	}
+}
+
+// renderGroupHeader is a group's own line. It starts in the marker column,
+// left of the slots under it, so the eye reads it as a heading rather than
+// as one more slot: letter, name, and the first line of its description.
+func (m Model) renderGroupHeader(g slots.Group) string {
+	line := styleHeader.Render(g.Letter) + "  "
+	if g.Name != "" {
+		line += styleHeader.Render(g.Name)
+	} else {
+		line += styleDim.Render("group " + g.Letter)
+	}
+	if g.HasNote() {
+		first := ""
+		for _, l := range strings.Split(g.Note, "\n") {
+			if t := strings.TrimSpace(l); t != "" {
+				first = t
+				break
+			}
+		}
+		line += styleDim.Render("  — " + first)
+	}
+	return line
 }
 
 // columnWidths measures the number and name columns, capping names so that a
@@ -193,11 +251,16 @@ func (m Model) renderFooter() string {
 	case modeConfirm:
 		prompt = styleStatus.Render(m.confirmPrompt)
 	case modeOrganize:
-		if m.picked == 0 {
-			prompt = styleDim.Render("organize — space picks a slot up, esc leaves")
-		} else {
+		lo, hi, selecting := m.selection()
+		switch {
+		case m.picked != 0:
 			prompt = styleStatus.Render(fmt.Sprintf(
 				"moving slot %d — space drops it here, esc cancels", m.picked))
+		case selecting:
+			prompt = styleStatus.Render(fmt.Sprintf(
+				"selecting %d–%d — g makes it a group, esc cancels", m.view[lo].from, m.view[hi].to))
+		default:
+			prompt = styleDim.Render("edit — space move  v select  g group  u ungroup  d delete  n e group name/note  esc leave")
 		}
 	default:
 		prompt = renderHints()

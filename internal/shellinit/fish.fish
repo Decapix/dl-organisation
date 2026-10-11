@@ -13,9 +13,16 @@ function dl
     return $rc
 end
 
-# Tab completion: `dl <TAB>` offers slot numbers with their names as
-# descriptions, not the files of the current directory.
-function __dl_slots
-    command dl --complete 2>/dev/null | sed 's/ /\t/'
+# Tab completion: `dl <TAB>` offers the groups, then the slots, with their
+# names as descriptions; `dl a <TAB>` offers group a's slots. --complete
+# prints word, zsh display and description; fish wants the first and last.
+function __dl_complete
+    set -l toks (commandline -opc)
+    switch (count $toks)
+        case 1
+            command dl --complete 2>/dev/null | cut -f1,3
+        case 2
+            command dl --complete $toks[2] 2>/dev/null | cut -f1,3
+    end
 end
-complete -c dl -f -a '(__dl_slots)'
+complete -c dl -f -k -a '(__dl_complete)'

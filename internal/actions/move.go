@@ -16,6 +16,10 @@ import (
 //     ordering and the slots in between shift by one to fill the hole it
 //     left behind.
 //
+// Groups follow the slots rather than the numbers: every other slot keeps the
+// group it had, and the moved one belongs to whatever group it lands inside.
+// See regroupCarried for what "inside" means at a group's edge.
+//
 // In both cases the set of numbers in use is unchanged. A move rearranges
 // what sits where; it never closes a gap on its own, because closing gaps is
 // what --compact is for and doing it silently here would renumber slots the
@@ -35,12 +39,17 @@ func Move(env *Env, cmd cli.Command) error {
 		return nil
 	}
 
+	before := env.Store.GroupMembership()
+	carriedGroup, wasGrouped := before[src.Number]
+
 	if _, taken := env.Store.Get(to); !taken {
 		// The simple case: a free number just changes hands.
 		origin := src.Number
 		env.Store.Delete(origin)
 		src.Number = to
 		env.Store.Put(src)
+		delete(before, origin)
+		regroupCarried(env.Store, before, to, carriedGroup, wasGrouped)
 		if err := saveChanges(env); err != nil {
 			return err
 		}
@@ -79,6 +88,14 @@ func Move(env *Env, cmd cli.Command) error {
 			moves = append(moves, [2]int{sl.Number, numbers[i]})
 		}
 	}
+	// Translate the membership to the new numbers, leaving the carried slot
+	// out: where it belongs is decided by where it lands.
+	after := map[int]int{}
+	for i, sl := range ordered {
+		if id, ok := before[sl.Number]; ok && sl.Number != src.Number {
+			after[numbers[i]] = id
+		}
+	}
 	for _, sl := range all {
 		env.Store.Delete(sl.Number)
 	}
@@ -86,6 +103,7 @@ func Move(env *Env, cmd cli.Command) error {
 		ordered[i].Number = numbers[i]
 		env.Store.Put(ordered[i])
 	}
+	regroupCarried(env.Store, after, to, carriedGroup, wasGrouped)
 	if err := saveChanges(env); err != nil {
 		return err
 	}
@@ -94,4 +112,34 @@ func Move(env *Env, cmd cli.Command) error {
 		fmt.Fprintf(env.Out, "%d -> %d\n", mv[0], mv[1])
 	}
 	return nil
+}
+
+// regroupCarried decides the group of a slot that has just been put down at
+// number at, then rebuilds every group from membership, which holds every
+// other slot under its new number.
+//
+// The slot joins a group when it lands between two of its members. Landing
+// at the edge of the group it came from keeps it there, so reordering inside
+// a group never throws the end slot out. Anywhere else it is on its own.
+// Both rules keep every group a run of neighbours.
+func regroupCarried(st *slots.Store, membership map[int]int, at, from int, wasGrouped bool) {
+	prev, next := -1, -1
+	for _, sl := range st.All() {
+		if sl.Number < at {
+			prev = sl.Number
+		}
+		if sl.Number > at {
+			next = sl.Number
+			break
+		}
+	}
+	prevID, prevOK := membership[prev]
+	nextID, nextOK := membership[next]
+	switch {
+	case prevOK && nextOK && prevID == nextID:
+		membership[at] = prevID
+	case wasGrouped && ((prevOK && prevID == from) || (nextOK && nextID == from)):
+		membership[at] = from
+	}
+	st.RestoreGroups(membership)
 }

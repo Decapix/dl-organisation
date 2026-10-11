@@ -7,10 +7,10 @@ a bookmark manager — prints the note you left there when you arrive.
 ```
 $ dl                                 # the browser
 $ cd ~/work/scraper
-$ dl -z 12 -n scraping -m "pagination stops at p.4, fix the retry loop"
+$ dl -s 12 -n scraping -m "pagination stops at p.4, fix the retry loop"
 slot 12 -> ~/work/scraper
 
-$ dl -s
+$ dl -l
 1 slot
 
   * 12  scraping  ~/work/scraper
@@ -53,14 +53,15 @@ dl — directory bookmarks with notes
 USAGE
   dl                      open the interactive browser
   dl <ref>                cd into a slot          ref: 7 | exam42 | ex
-  dl -z [ref]             save the current directory
-  dl -s                   list every slot
+  dl <group>              list a group's slots    group: a | b | c
+  dl -s [ref]             save the current directory
+  dl -l                   list every slot
 
 ACTIONS
   -c, --cd     <ref>      cd into a slot
   -a, --about  <ref>      show a slot's name, path and note, without moving
-  -z, --set    [ref]      save $PWD into a slot (default: lowest free slot)
-  -s, --see               list every slot
+  -s, --set    [ref]      save $PWD into a slot (default: lowest free slot)
+  -l, --list              list every slot
   -e, --edit   <ref>      edit a slot's note in $EDITOR
   -r, --reset  <ref>      clear a slot's name and note, keep the path
   -d, --delete <ref>      remove a slot entirely
@@ -78,7 +79,7 @@ OTHER
 ```
 
 Every action has its own help page with its options and real examples:
-`dl -z --help`, `dl -s --help`, and so on.
+`dl -s --help`, `dl -l --help`, and so on.
 
 ## The browser
 
@@ -116,7 +117,7 @@ slot.
 | `a` | save the current directory to the lowest free slot |
 | `d` `r` | delete / clear name and note — both ask first |
 | `c` | renumber every slot to close the gaps — asks first |
-| `o` | organize: space picks a slot up, move, space drops it there |
+| `o` | edit mode until `esc`: space picks a slot up and drops it, `v` … `g` makes a group, `u` dissolves one, `d` deletes a slot or a group, `n` / `e` name it / edit its note |
 | `ctrl-d` `ctrl-u` | scroll a long note |
 | `?` | every key |
 | `q` `ctrl-c` | quit without moving |
@@ -124,7 +125,7 @@ slot.
 Paths are elided in the middle, keeping the end, because the end is what tells
 you which project a row is. Below 80 columns the note moves under the list;
 below 60 it is dropped. A browser left open holds no lock, and neither does an
-editor opened with `e` or `dl -e`, so `dl -z` in another shell never waits on
+editor opened with `e` or `dl -e`, so `dl -s` in another shell never waits on
 either.
 
 ## Slots, names and notes
@@ -140,8 +141,8 @@ A slot holds three things:
   is the point: you come back to a project three weeks later and the first
   thing you read is where you stopped.
 
-`dl -s` marks a slot with `*` when it has a note and `x` when its directory is
-gone. `dl -s -l` prints the notes in full; `dl doctor` lists only the broken
+`dl -l` marks a slot with `*` when it has a note and `x` when its directory is
+gone. `dl -l -v` prints the notes in full; `dl doctor` lists only the broken
 ones.
 
 Nothing is ever destroyed implicitly. Saving over an occupied slot replaces the
@@ -150,8 +151,9 @@ or `-d` to remove the slot.
 
 ## Reordering
 
-Press `o` in the browser, then space to pick the slot under the cursor up. Move
-wherever you like — the held slot is marked `↕` and the footer says what you
+Press `o` in the browser to enter edit mode; it stays on until `esc` (or `o`
+again), so you can move several slots in a row. Space picks the slot under the
+cursor up. Move wherever you like — the held slot is marked `↕` and the footer says what you
 are carrying — and press space again to put it down there.
 
 ```
@@ -176,6 +178,61 @@ $ dl --move 4 2
 3 -> 4
 ```
 
+## Groups
+
+A group is a run of neighbouring slots — `1, 2, 3` or `7, 8, 9, 10` — under a
+letter. Groups are lettered `a`, `b`, `c` from the top of the list, so the
+letters always read in order; making a group above an existing one shifts the
+letters below it. A slot does not have to be in a group.
+
+Groups are made in the browser only. In edit mode (`o`), press `v` on the first
+slot, move to the last, and press `g`. `u` dissolves the group under the
+cursor; the slots stay where they are. Grouping over an existing group
+replaces it, which is how you grow, shrink or merge one.
+
+Each group has its own line in the browser, above its slots and further left,
+showing its letter, its name and the first line of its description. Like a
+slot, a group can have a **name** and a **note**: on the group's line (or
+anywhere inside it in edit mode), `n` names it and `e` opens its note in
+`$EDITOR`; `d` there deletes the group, keeping its slots. `dl 7` into a
+grouped slot prints the group's name and note first, then the slot's. The name
+is a second way to reach it (`dl work` as well as `dl a`); the note is printed
+under the list and shown at the top of the browser's note pane. Both stay with
+the group when it is moved, compacted or resized.
+
+`dl <letter>` lists a group instead of moving you:
+
+```
+$ dl a
+1   -- Tocument
+2   -- SERVER
+3   -- inside-code-style
+```
+
+`dl <TAB>` offers the groups first, then every slot with the groups drawn as
+a tree beside the numbers. Picking a slot line inserts the slot, even the one
+that carries its group's letter:
+
+```
+a  -- stylist-samples, samples, SERVER, bot-reseau
+   1  -- Tocument
+   ...
+a  7  -- stylist-samples
+│  8  -- samples
+│  9  -- SERVER
+└  10 -- bot-reseau
+   13 -- freelance-bergens
+```
+
+Picking the group inserts `dl a`; tab again then offers only that group's
+slots, and `dl a 7` goes to slot 7 (refusing one that is not in group `a`).
+
+A group follows its slots. A slot dropped between two members of a group joins
+it, one moved out of it leaves it, and `--compact` and `--move` carry the
+groups to the new numbers. A single letter that names a group wins over a slot
+name starting with that letter; such a slot is still reachable by its number
+or a longer prefix of its name.
+
 ## Closing the gaps
 
 Deleting slots leaves holes: `1, 4, 9`. `dl --compact` slides everything down
@@ -196,12 +253,12 @@ compacted 3 slots
 | old | new |
 |-----|-----|
 | `cdl7` | `dl 7` |
-| `stl7` | `dl -z 7` |
-| `stl7 -c "text"` | `dl -z 7 -m "text"` |
-| `stl7 -d` | `dl -z 7 -e` |
+| `stl7` | `dl -s 7` |
+| `stl7 -c "text"` | `dl -s 7 -m "text"` |
+| `stl7 -d` | `dl -s 7 -e` |
 | `cdl7 -d` | `dl -e 7` |
-| `cdl7 -sd` | `dl -s -l` |
-| `seedl` | `dl -s` or `dl` |
+| `cdl7 -sd` | `dl -l -v` |
+| `seedl` | `dl -l` or `dl` |
 
 The first run imports `~/.cdl` automatically: each slot keeps its number and
 path, and the old comment and `descriptions/<N>.txt` file are merged into one

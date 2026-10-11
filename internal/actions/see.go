@@ -30,19 +30,27 @@ func See(env *Env, cmd cli.Command) error {
 	}
 
 	if len(all) == 0 {
-		fmt.Fprintln(env.Out, "no slots yet — save one with: dl -z")
+		fmt.Fprintln(env.Out, "no slots yet — save one with: dl -s")
 		return nil
 	}
 
 	fmt.Fprintf(env.Out, "%d slot%s\n\n", len(all), plural(len(all)))
 
 	numWidth, nameWidth := columnWidths(all)
+	// The group column appears only once there is a group to draw, so a
+	// store without any lists exactly as it always did.
+	groups := env.Store.Groups()
 	for i, sl := range all {
+		group := ""
+		if len(groups) > 0 {
+			group = slots.GroupMark(groups, sl.Number) + " "
+		}
 		// Rows alternate between two colours; in long form the note lines
 		// under a row take its colour, so a row and its note read as one
 		// block.
-		fmt.Fprintln(env.Out, env.stripe(i, fmt.Sprintf("  %s %*d  %-*s  %s",
+		fmt.Fprintln(env.Out, env.stripe(i, fmt.Sprintf("  %s %s%*d  %-*s  %s",
 			marker(sl, env.exists(sl)),
+			group,
 			numWidth, sl.Number,
 			nameWidth, sl.DisplayName(),
 			slots.ShortPath(sl.Path, env.Home),
@@ -60,7 +68,7 @@ func See(env *Env, cmd cli.Command) error {
 					fmt.Fprintln(env.Out)
 					continue
 				}
-				fmt.Fprintln(env.Out, env.stripe(i, fmt.Sprintf("%*s%s", numWidth+6, "", line)))
+				fmt.Fprintln(env.Out, env.stripe(i, fmt.Sprintf("%*s%s", numWidth+6+len([]rune(group)), "", line)))
 			}
 		}
 		if i < len(all)-1 {

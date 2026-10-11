@@ -62,11 +62,11 @@ func TestFullLifecycle(t *testing.T) {
 	work := t.TempDir()
 	t.Chdir(work)
 
-	if out, errS, code := captureRun(t, "-z", "7"); code != 0 {
+	if out, errS, code := captureRun(t, "-s", "7"); code != 0 {
 		t.Fatalf("save failed: code=%d out=%q err=%q", code, out, errS)
 	}
 
-	out, _, code := captureRun(t, "-s")
+	out, _, code := captureRun(t, "-l")
 	if code != 0 || !strings.Contains(out, "1 slot") {
 		t.Fatalf("list after save: code=%d out=%q", code, out)
 	}
@@ -103,7 +103,7 @@ func TestFullLifecycle(t *testing.T) {
 	if _, _, code := captureRun(t, "-r", "7"); code != 0 {
 		t.Fatalf("reset failed with code %d", code)
 	}
-	out, _, _ = captureRun(t, "-s", "-l")
+	out, _, _ = captureRun(t, "-l", "-v")
 	if strings.Contains(out, "pick up at step 3") {
 		t.Fatalf("the note survived --reset: %q", out)
 	}
@@ -111,7 +111,7 @@ func TestFullLifecycle(t *testing.T) {
 	if _, _, code := captureRun(t, "-d", "7"); code != 0 {
 		t.Fatalf("delete failed with code %d", code)
 	}
-	out, _, _ = captureRun(t, "-s")
+	out, _, _ = captureRun(t, "-l")
 	if !strings.Contains(out, "no slots yet") {
 		t.Fatalf("store is not empty after delete: %q", out)
 	}
@@ -123,10 +123,10 @@ func TestOverwriteKeepsTheNameAndNote(t *testing.T) {
 	first, second := t.TempDir(), t.TempDir()
 
 	t.Chdir(first)
-	captureRun(t, "-z", "3", "-n", "thing", "-m", "important context")
+	captureRun(t, "-s", "3", "-n", "thing", "-m", "important context")
 
 	t.Chdir(second)
-	out, _, code := captureRun(t, "-z", "3")
+	out, _, code := captureRun(t, "-s", "3")
 	if code != 0 {
 		t.Fatalf("overwrite failed with code %d", code)
 	}
@@ -134,7 +134,7 @@ func TestOverwriteKeepsTheNameAndNote(t *testing.T) {
 		t.Errorf("overwrite output = %q, want a note-kept line", out)
 	}
 
-	out, _, _ = captureRun(t, "-s", "-l")
+	out, _, _ = captureRun(t, "-l", "-v")
 	if !strings.Contains(out, "important context") {
 		t.Fatalf("the note was lost on overwrite: %q", out)
 	}
@@ -150,9 +150,9 @@ func TestExitCodes(t *testing.T) {
 		argv []string
 		want int
 	}{
-		{"success", []string{"-s"}, 0},
+		{"success", []string{"-l"}, 0},
 		{"unknown flag", []string{"-x"}, 2},
-		{"two actions", []string{"-s", "-d", "1"}, 2},
+		{"two actions", []string{"-l", "-d", "1"}, 2},
 		{"missing ref", []string{"-d"}, 2},
 		{"empty slot", []string{"-c", "500"}, 1},
 		{"unknown name", []string{"nope"}, 1},
@@ -173,7 +173,7 @@ func TestExitCodes(t *testing.T) {
 // A usage error must point at the relevant help page, not the global one.
 func TestUsageErrorPointsAtTheActionHelp(t *testing.T) {
 	setupEnv(t)
-	_, errS, code := captureRun(t, "-z", "-l")
+	_, errS, code := captureRun(t, "-s", "-v")
 	if code != 2 {
 		t.Fatalf("exit code = %d, want 2", code)
 	}
@@ -194,7 +194,7 @@ func TestMigrationHappensOnFirstRun(t *testing.T) {
 	os.WriteFile(filepath.Join(cdl, "descriptions", "7.txt"),
 		[]byte("old description"), 0o644)
 
-	out, errS, code := captureRun(t, "-s", "-l")
+	out, errS, code := captureRun(t, "-l", "-v")
 	if code != 0 {
 		t.Fatalf("code = %d, stderr = %q", code, errS)
 	}

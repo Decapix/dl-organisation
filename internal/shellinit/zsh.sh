@@ -18,25 +18,35 @@ dl() {
   return $rc
 }
 
-# Tab completion: `dl <TAB>` offers slot numbers with their names, not
-# the files of the current directory. _describe needs the completion
-# system, which is loaded here if the rc files have not loaded it already.
+# Tab completion. `dl <TAB>` offers the groups first, then every slot with
+# the groups drawn as a tree; `dl a <TAB>` offers only group a's slots.
+# `dl --complete [group]` prints "word<TAB>display<TAB>description" lines in
+# menu order. compadd needs the completion system, which is loaded here if
+# the rc files have not loaded it already.
 if [[ -o interactive ]]; then
   if (( ! $+functions[compdef] )); then
     autoload -Uz compinit
     compinit
   fi
-  # The menu keeps the store's order (1, 2, ... 13). Left to itself zsh
-  # sorts the matches alphabetically, which interleaves 10-13 with 1-9.
-  zstyle ':completion:*:*:dl:*' sort false
   _dl() {
-    local -a entries list
-    entries=("${(f)$(command dl --complete 2>/dev/null)}")
-    local e
-    for e in "${entries[@]}"; do
-      list+=("${e%% *}:${e#* }")
+    local -a displays lines
+    local line rest
+    case $CURRENT in
+      2) lines=("${(f)$(command dl --complete 2>/dev/null)}") ;;
+      3) lines=("${(f)$(command dl --complete "${words[2]}" 2>/dev/null)}") ;;
+      *) return 1 ;;
+    esac
+    local -a cands
+    for line in "${lines[@]}"; do
+      [[ -z $line ]] && continue
+      cands+=("${line%%$'\t'*}")
+      rest=${line#*$'\t'}
+      displays+=("${rest%%$'\t'*}")
     done
-    _describe -t dl-slots 'slot' list
+    (( $#cands )) || return 1
+    # -V keeps dl's order: groups first, then slots 1, 2, ... 13. Left to
+    # itself zsh sorts the matches, which breaks both.
+    compadd -V dl -l -d displays -a cands
   }
   compdef _dl dl
 fi

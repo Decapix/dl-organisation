@@ -9,24 +9,31 @@ import "fmt"
 type Action int
 
 const (
-	ActionTUI     Action = iota // bare `dl`
-	ActionCD                    // dl <ref>, dl -c <ref>
-	ActionSet                   // dl -z [ref]
-	ActionSee                   // dl -s
-	ActionEdit                  // dl -e <ref>
-	ActionReset                 // dl -r <ref>
-	ActionDelete                // dl -d <ref>
-	ActionPath                  // dl -p <ref>
-	ActionAbout                 // dl -a <ref>
-	ActionRename                // dl -n <ref> <name>
-	ActionSetNote               // dl -m <ref> <text>
-	ActionMove                  // dl --move <ref> <to>
-	ActionCompact               // dl --compact
-	ActionDoctor                // dl doctor
-	ActionInit                  // dl init <shell>
-	ActionHelp                  // dl -h, dl <action> -h
-	ActionVersion               // dl --version
-	ActionComplete              // dl --complete; plumbing for shell tab completion
+	ActionTUI      Action = iota // bare `dl`
+	ActionCD                     // dl <ref>, dl -c <ref>
+	ActionSet                    // dl -l [ref]
+	ActionSee                    // dl -l
+	ActionEdit                   // dl -e <ref>
+	ActionReset                  // dl -r <ref>
+	ActionDelete                 // dl -d <ref>
+	ActionPath                   // dl -p <ref>
+	ActionAbout                  // dl -a <ref>
+	ActionRename                 // dl -n <ref> <name>
+	ActionSetNote                // dl -m <ref> <text>
+	ActionMove                   // dl --move <ref> <to>
+	ActionCompact                // dl --compact
+	ActionDoctor                 // dl doctor
+	ActionInit                   // dl init <shell>
+	ActionHelp                   // dl -h, dl <action> -h
+	ActionVersion                // dl --version
+	ActionComplete               // dl --complete; plumbing for shell tab completion
+
+	// The browser builds these two itself; the command line has no flag for
+	// them, because a group is something you draw while looking at the list.
+	ActionGroup     // group slots Ref..To
+	ActionUngroup   // dissolve the group slot Ref sits in
+	ActionGroupName // name the group slot Ref sits in
+	ActionGroupEdit // edit the note of the group slot Ref sits in
 )
 
 // String is used by help lookup and by error messages.
@@ -39,7 +46,7 @@ func (a Action) String() string {
 	case ActionSet:
 		return "--set"
 	case ActionSee:
-		return "--see"
+		return "--list"
 	case ActionEdit:
 		return "--edit"
 	case ActionReset:
@@ -68,6 +75,14 @@ func (a Action) String() string {
 		return "--version"
 	case ActionComplete:
 		return "--complete"
+	case ActionGroup:
+		return "group"
+	case ActionUngroup:
+		return "ungroup"
+	case ActionGroupName:
+		return "group name"
+	case ActionGroupEdit:
+		return "group note"
 	}
 	return "unknown"
 }
@@ -79,11 +94,12 @@ type Command struct {
 	Name   string // -n value
 	Note   string // -m value
 	To     string // --move target slot number
-	Edit   bool   // -e alongside -z
-	Reset  bool   // -r alongside -z
-	Long   bool   // -l on --see
-	Quiet  bool   // -q on --see
+	Edit   bool   // -e alongside -s
+	Reset  bool   // -r alongside -s
+	Long   bool   // -v on --list
+	Quiet  bool   // -q on --list
 	Shell  string // `init` argument
+	Group  string // `dl a 7`: the group the ref must belong to; --complete a: the group to complete
 
 	// HelpFor is the action whose help to print when Action is ActionHelp.
 	// ActionTUI means the global overview.

@@ -26,7 +26,7 @@ func TestDoctorReportsOnlyDeadPaths(t *testing.T) {
 		t.Errorf("output = %q, must not list the live path", got)
 	}
 	// The report must say how to fix each one.
-	if !strings.Contains(got, "dl -z 2") || !strings.Contains(got, "dl -d 2") {
+	if !strings.Contains(got, "dl -s 2") || !strings.Contains(got, "dl -d 2") {
 		t.Errorf("output = %q, want repair hints", got)
 	}
 }

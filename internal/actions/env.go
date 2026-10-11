@@ -95,6 +95,14 @@ func Run(env *Env, cmd cli.Command) error {
 		return Complete(env, cmd)
 	case cli.ActionDoctor:
 		return Doctor(env, cmd)
+	case cli.ActionGroup:
+		return MakeGroup(env, cmd)
+	case cli.ActionUngroup:
+		return Ungroup(env, cmd)
+	case cli.ActionGroupName:
+		return RenameGroup(env, cmd)
+	case cli.ActionGroupEdit:
+		return EditGroup(env, cmd)
 	}
 	return fmt.Errorf("action %v is not implemented", cmd.Action)
 }

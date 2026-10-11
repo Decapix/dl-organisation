@@ -16,14 +16,15 @@ var helpPages = map[Action]string{
 USAGE
   dl                      open the interactive browser
   dl <ref>                cd into a slot          ref: 7 | exam42 | ex
-  dl -z [ref]             save the current directory
-  dl -s                   list every slot
+  dl <group>              list a group's slots    group: a | b | c
+  dl -s [ref]             save the current directory
+  dl -l                   list every slot
 
 ACTIONS
   -c, --cd     <ref>      cd into a slot
   -a, --about  <ref>      show a slot's name, path and note, without moving
-  -z, --set    [ref]      save $PWD into a slot (default: lowest free slot)
-  -s, --see               list every slot
+  -s, --set    [ref]      save $PWD into a slot (default: lowest free slot)
+  -l, --list              list every slot
   -e, --edit   <ref>      edit a slot's note in $EDITOR
   -r, --reset  <ref>      clear a slot's name and note, keep the path
   -d, --delete <ref>      remove a slot entirely
@@ -39,7 +40,10 @@ OTHER
   -h, --help              this page; -h after an action for its details
       --version
 
-Run "dl -z --help" (or -c, -s, -e ...) for an action's own options.
+Groups (runs of neighbouring slots, lettered a, b, c from the top) are
+made in the browser: dl, then o, v, g.
+
+Run "dl -s --help" (or -c, -l, -e ...) for an action's own options.
 `,
 
 	ActionCD: `dl -c, --cd <ref> — cd into a slot
@@ -51,10 +55,18 @@ Run "dl -z --help" (or -c, -s, -e ...) for an action's own options.
   This needs the shell integration to actually move your shell:
   add   eval "$(dl init zsh)"   to your shell rc file.
 
+  A single letter naming a group lists that group's slots instead of
+  moving you: "dl a" shows what is in group a, then "dl 2" goes there.
+  A group letter wins over a slot name that starts with that letter.
+  "dl a 7" goes to slot 7 and checks it is in group a: it is what tab
+  completion builds when you pick a group, then one of its slots.
+
 EXAMPLES
   dl 7                    by number
   dl exam42               by name
   dl ex                   by unique prefix
+  dl a                    list group a
+  dl a 7                  cd into slot 7, which must be in group a
   dl -c 7                 explicit, for scripts
 `,
 
@@ -74,7 +86,7 @@ EXAMPLES
   dl -a scraping          by name
 `,
 
-	ActionSet: `dl -z, --set [ref] — save the current directory into a slot
+	ActionSet: `dl -s, --set [ref] — save the current directory into a slot
 
   ref is optional: with no ref, dl picks the lowest free slot.
   An occupied slot is overwritten directly. The name and note are
@@ -87,30 +99,31 @@ OPTIONS
   -r, --reset         clear the name and the note
 
 EXAMPLES
-  dl -z                          save here, lowest free slot
-  dl -z 7                        save here into slot 7
-  dl -z 7 -n exam42              save and name it
-  dl -z 7 -n exam42 -e           save, name it, then write the note
-  dl -z 7 -m "waiting on the API fix"
-  dl -z 7 -r -n scraping         reuse slot 7 for something else
+  dl -s                          save here, lowest free slot
+  dl -s 7                        save here into slot 7
+  dl -s 7 -n exam42              save and name it
+  dl -s 7 -n exam42 -e           save, name it, then write the note
+  dl -s 7 -m "waiting on the API fix"
+  dl -s 7 -r -n scraping         reuse slot 7 for something else
 `,
 
-	ActionSee: `dl -s, --see — list every slot
+	ActionSee: `dl -l, --list — list every slot
 
   Slots are listed in number order. A leading marker shows the state:
     *   the slot has a note
     x   the path no longer exists
+  Slots that belong to a group are drawn under its letter.
 
 OPTIONS
-  -l, --long    print each note in full under its slot
+  -v, --long    print each note in full under its slot
   -q, --quiet   print paths only, one per line, for piping
 
-  -l and -q cannot be combined.
+  -v and -q cannot be combined.
 
 EXAMPLES
-  dl -s
-  dl -s -l
-  dl -s -q | fzf
+  dl -l
+  dl -l -v
+  dl -l -q | fzf
 `,
 
 	ActionEdit: `dl -e, --edit <ref> — edit a slot's note
@@ -130,7 +143,7 @@ EXAMPLES
 
 EXAMPLES
   dl -r 7                 wipe slot 7's name and note
-  dl -z 7 -r              save here into slot 7, starting clean
+  dl -s 7 -r              save here into slot 7, starting clean
 `,
 
 	ActionDelete: `dl -d, --delete <ref> — remove a slot entirely
@@ -185,6 +198,9 @@ EXAMPLES
   The browser does this with o (organize): space picks a slot up, you
   move, space drops it.
 
+  Groups are positions, not labels: a slot that lands inside a group's
+  run of numbers joins it, and one moved out of it leaves.
+
 EXAMPLES
   dl --move 7 2           put slot 7 second, shifting 2..6 down
   dl --move 2 7           put it back
@@ -202,7 +218,7 @@ EXAMPLES
 
 EXAMPLES
   dl --compact
-  dl -s                   check the new numbers
+  dl -l                   check the new numbers
 `,
 
 	ActionDoctor: `dl doctor — report slots whose path is gone

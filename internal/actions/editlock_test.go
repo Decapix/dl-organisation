@@ -90,7 +90,7 @@ func TestEditRunsTheEditorWithoutTheLock(t *testing.T) {
 	}
 }
 
-// `dl -z 6 -e` runs the same editor and had the same hang.
+// `dl -s 6 -e` runs the same editor and had the same hang.
 func TestSetWithEditRunsTheEditorWithoutTheLock(t *testing.T) {
 	s := testSession(t)
 	seedSlot(t, s, slots.Slot{Number: 6, Path: "/tmp/x", Note: "before"})

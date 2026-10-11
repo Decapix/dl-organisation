@@ -12,13 +12,30 @@ import (
 //
 // Printing the note is the feature the old tool only half had: you jump back
 // into a project and immediately read what you were in the middle of.
+//
+// A group's letter or name lists the group instead: `dl a` shows what is in
+// it, and the number you then type takes you there.
 func CD(env *Env, cmd cli.Command) error {
+	if cmd.Group == "" {
+		if g, ok := env.Store.ResolveGroup(cmd.Ref); ok {
+			return listGroup(env, g)
+		}
+	}
 	sl, err := env.Store.Resolve(cmd.Ref)
 	if err != nil {
 		return err
 	}
+	if cmd.Group != "" {
+		g, ok := env.Store.ResolveGroup(cmd.Group)
+		if !ok {
+			return fmt.Errorf("no group %q; see them with: dl -l", cmd.Group)
+		}
+		if !g.Contains(sl.Number) {
+			return fmt.Errorf("slot %d is not in group %s", sl.Number, g.Letter)
+		}
+	}
 	if !env.exists(sl) {
-		return fmt.Errorf("slot %d points at %s, which no longer exists; repoint it with: dl -z %d",
+		return fmt.Errorf("slot %d points at %s, which no longer exists; repoint it with: dl -s %d",
 			sl.Number, sl.Path, sl.Number)
 	}
 
@@ -33,6 +50,14 @@ func CD(env *Env, cmd cli.Command) error {
 		return fmt.Errorf("write the cd file: %w", err)
 	}
 
+	// A slot in a group arrives with the group's information first: the
+	// group is the larger thing you were in the middle of.
+	if g, ok := env.Store.GroupOf(sl.Number); ok {
+		printGroupInfo(env, g)
+		if sl.HasNote() {
+			fmt.Fprintln(env.Out)
+		}
+	}
 	if sl.HasNote() {
 		fmt.Fprintf(env.Out, "%d %s\n", sl.Number, sl.DisplayName())
 		fmt.Fprintln(env.Out, sl.Note)

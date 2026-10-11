@@ -62,7 +62,7 @@ func (s *Store) Resolve(ref string) (Slot, error) {
 	if n, ok := ParseSlotNumber(ref); ok {
 		sl, exists := s.Get(n)
 		if !exists {
-			return Slot{}, fmt.Errorf("slot %d is empty; save one with: dl -z %d", n, n)
+			return Slot{}, fmt.Errorf("slot %d is empty; save one with: dl -s %d", n, n)
 		}
 		return sl, nil
 	}
@@ -98,5 +98,5 @@ func (s *Store) Resolve(ref string) (Slot, error) {
 			return Slot{}, &AmbiguousRefError{Ref: ref, Candidates: tier}
 		}
 	}
-	return Slot{}, fmt.Errorf("no slot matches %q; list them with: dl -s", ref)
+	return Slot{}, fmt.Errorf("no slot matches %q; list them with: dl -l", ref)
 }
