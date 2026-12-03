@@ -4,6 +4,11 @@ Directory bookmarks with notes. `dl` saves a directory into a numbered slot,
 lets you jump back with four keystrokes, and — the part that makes it more than
 a bookmark manager — prints the note you left there when you arrive.
 
+The notes are pages of a notes vault (`~/notes`), a tree you can grow a project
+into — the project, its steps, their details — kept in sync between machines
+with git. And for each project, `dl` lists the Claude Code sessions working on
+it, step by step, and opens one in a new window with one key.
+
 ```
 $ dl                                 # the browser
 $ cd ~/work/scraper
@@ -65,12 +70,18 @@ ACTIONS
   -a, --about  <ref>      show a slot's name, path and note, without moving
   -s, --set    [ref]      save $PWD into a slot (default: lowest free slot)
   -l, --list              list every slot
-  -e, --edit   <ref>      edit a slot's note in $EDITOR
-  -r, --reset  <ref>      clear a slot's name and note, keep the path
-  -d, --delete <ref>      remove a slot entirely
+  -e, --edit   <ref>      edit a slot's note (its page) in $EDITOR
+  -r, --reset  <ref>      clear a slot's name and detach its page, keep the path
+  -d, --delete <ref>      remove a slot entirely (its page stays)
   -p, --path   <ref>      print a slot's path only
   -n, --name   <ref> <name>   rename a slot
-  -m, --note   <ref> <text>   replace a slot's note inline
+  -m, --note   <ref> <text>   add a line at the end of a slot's note
+
+NOTES AND SESSIONS
+      --page <ref> [page] print a slot's notes page, or point it at another
+      --page-of <dir>     print the page of the slot a directory is in
+      --sessions <ref>    list the Claude sessions of a slot's project
+  sync                    commit, pull and push the notes vault
 
 OTHER
       --move <ref> <to>   move a slot to another number
@@ -80,6 +91,9 @@ OTHER
   init <shell>            print the shell integration (zsh, bash, fish)
   -h, --help              this page; -h after an action for its details
       --version
+
+A slot's note is a page of the notes vault, $DL_NOTES (default ~/notes):
+a directory holding a note.md, with sub-pages for the project's steps.
 ```
 
 Every action has its own help page with its options and real examples:
@@ -88,7 +102,8 @@ Every action has its own help page with its options and real examples:
 ## The browser
 
 `dl` with no arguments opens an interactive browser: the list on the left, the
-selected slot's note in full on the right.
+selected slot's note in full on the right, and under it the Claude sessions of
+that project.
 
 ```
  dl                                                          5 slots
@@ -101,7 +116,7 @@ selected slot's note in full on the right.
   * 7  exam42       ~/…/exam5/s4/level1        │
    40  far          ~/…/somewhere/far          │
 
- ↑↓  ⏎ cd  / find  e edit  n name  o organize  a add  d del  c compact  ? help
+ ↑↓  ⏎ cd  / find  e edit  n name  o organize  a add  d del  s sessions  ? help
 ```
 
 Deleted slots stay on screen as empty rows, because the numbers are the
@@ -115,14 +130,18 @@ slot.
 |-----|--------|
 | `↑` `↓` `j` `k` `g` `G` | move |
 | `⏎` | cd into the slot and quit |
-| `/` | filter by name, path **or note text** |
-| `e` | edit the note in `$EDITOR` |
+| `/` | filter by name, path **or note text** (the page) |
+| `e` | edit the note — its page — in `$EDITOR` |
 | `n` | rename in place |
 | `a` | save the current directory to the lowest free slot |
-| `d` `r` | delete / clear name and note — both ask first |
+| `d` `r` | delete / clear the name and detach the page — both ask first |
 | `c` | renumber every slot to close the gaps — asks first |
 | `o` | edit mode until `esc`: space picks a slot up and drops it, `v` … `g` makes a group, `u` dissolves one, `d` deletes a slot or a group, `n` / `e` name it / edit its note |
 | `ctrl-d` `ctrl-u` | scroll a long note |
+| `s` `tab` | move into the slot's Claude sessions; `esc` goes back |
+| `⏎` on a session | open it in a new terminal window; the browser stays open |
+| `p` on a session | move it to another step of the project |
+| `R` | fetch the sessions again and pull the notes |
 | `?` | every key |
 | `q` `ctrl-c` | quit without moving |
 
@@ -143,7 +162,8 @@ A slot holds three things:
   unlabelled.
 - **a note**, free-form and multi-line. It is printed when you jump in, which
   is the point: you come back to a project three weeks later and the first
-  thing you read is where you stopped.
+  thing you read is where you stopped. The note is a page of the notes vault —
+  see [Notes](#notes).
 
 `dl -l` marks a slot with `*` when it has a note and `x` when its directory is
 gone. `dl -l -v` prints the notes in full; `dl doctor` lists only the broken
@@ -151,7 +171,108 @@ ones.
 
 Nothing is ever destroyed implicitly. Saving over an occupied slot replaces the
 path and **keeps** the name and the note — you have to type `-r` to clear them
-or `-d` to remove the slot.
+or `-d` to remove the slot. And neither ever deletes a page: `-r` detaches it,
+`-d` leaves it in the vault.
+
+## Notes
+
+A slot's note is a page in the notes vault, `$DL_NOTES` (default `~/notes`; the
+Vim plugin's `$NOTES_DIR` is read too). A page is a directory holding a
+`note.md`, and its sub-pages are the directories under it:
+
+```
+~/notes/note.md                  the root page: an index of the projects
+~/notes/total/note.md            page "total"
+~/notes/total/étape 2/note.md    page "total/étape 2", a step of total
+```
+
+In a page, `[[name]]` or `[[name|text]]` links to the direct sub-page `name`.
+This is the format the `memoire` tool and the notes Vim plugin use, so a page
+can be opened, followed and written by any of them — and by an agent.
+
+- `dl -e 7` (and `e` in the browser) opens the page's `note.md` itself, so the
+  editor can follow its links down into the steps. A new page is created with
+  a `# title` line and linked from its parent.
+- `dl -m 7 "text"` adds a line at the end of the page. It never replaces: the
+  page may hold the links to its steps.
+- `dl 7`, `dl -a 7` and `dl -l -v` print the page, then its sub-pages:
+  `sub-pages: étape 1 · étape 2`. A page holding only its title counts as no
+  note.
+
+**Which page.** A slot's page is its name, or its directory's base name, until
+something is written to it; from then on it is fixed, so renaming the slot
+does not lose the note. `dl --page 7` prints it; `dl --page 7 total` points the
+slot at another page — two slots, or a laptop slot and a server slot whose
+directories differ, can share one, and a slot can point at a step,
+`total/étape 2`. `dl --page-of <dir>` prints the page of the slot a directory
+lies in (the deepest one), and exits 1 silently when there is none.
+
+**First run.** The notes used to live in `slots.json`. The first run of this
+version moves each one into its page and keeps the old store as
+`slots.json.bak-pages`. A page that already exists — the other machine got
+there first — keeps its text and gets this machine's note under
+`## Importé de <host> le <date>`.
+
+### Sync
+
+The vault is meant to be a git repository, cloned on each machine from one
+remote (for instance a bare `~/notes.git` on the server). `dl` keeps it in step,
+best effort, and never fails a command over it:
+
+- before showing a note (`dl 7`, `-a`, `-l -v`, `-e`, the browser) it runs
+  `git pull --rebase --autostash`, giving up after three seconds and showing
+  the local copy;
+- after writing one (`-e`, `-m`, the first-run import) it commits everything
+  pending and pushes in the background, so the prompt comes back at once;
+- `dl sync` does it all in the foreground — commit, pull, push — and says what
+  happened. It is also how pages written by other tools get committed.
+
+A vault that is not a git repository, or has no remote, is simply local. `dl`
+never creates or configures the repository.
+
+### Sessions
+
+`dl` lists the Claude Code sessions of a project, as recorded by the
+`claude-session` script (`claude-session ls --tsv`). A session belongs to a
+slot when its page is the slot's page or one of its steps, or — when it has no
+page, and only for sessions on this machine — when its directory is the slot's
+or below it. Plain tmux sessions the script does not know are listed too,
+matched by directory.
+
+With `$DL_SESSIONS_HOST` set to another machine, the sessions come from there,
+over `ssh -o BatchMode=yes` (four seconds at most, once per browser; `R`
+refreshes). Set it to the server's name on both machines: on the server itself
+it is ignored.
+
+In the browser the sessions sit under the note, grouped by step — every step,
+including the ones nobody is working on, so the project's structure shows:
+
+```
+ the plan for total…
+
+ sessions on fugax
+   ● nightly  fix the nightly build
+   étape 1
+     —
+   étape 2
+   ▸ ○ api    rewrite the API client
+```
+
+`●` is running, `○` stopped (its conversation can be resumed). `s` or `tab`
+moves into the list, `⏎` opens the session in a new terminal window — with
+`$DL_OPEN_CMD` (`%s` is the session name, shell-quoted) or the `open-session`
+script — and `p` files it under another step. `dl --sessions 7` prints the
+same list.
+
+### Environment
+
+| variable | meaning |
+|----------|---------|
+| `DL_DIR` | where `slots.json` lives (default `~/.config/dl`) |
+| `DL_NOTES` | the notes vault (default `$NOTES_DIR`, then `~/notes`) |
+| `DL_SESSIONS_HOST` | the machine to list Claude sessions from, over ssh |
+| `DL_OPEN_CMD` | how to open a session: a shell command, `%s` is its name |
+| `DL_EDITOR` | the editor, before `$VISUAL`, `$EDITOR` and `vi` |
 
 ## Reordering
 
@@ -280,7 +401,9 @@ real terminal.
 
 ## Storage
 
-One file, `~/.config/dl/slots.json`, notes included. Set `$DL_DIR` to move it.
+One file, `~/.config/dl/slots.json`, for the slots and the groups (a group's
+note stays there). The slots' notes live in the notes vault. Set `$DL_DIR` to
+move the store.
 Writes are atomic (temp file plus rename) and serialised with an `flock`, so
 two shells saving at the same time cannot clobber each other.
 
