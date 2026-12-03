@@ -6,6 +6,7 @@ package slots
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -20,13 +21,21 @@ const (
 //
 // Number is the key and is not serialised: it is the map key in the store
 // file. Name is an optional short label that doubles as a reference, so
-// `dl exam42` works. Note is free-form multi-line text with no special first
-// line — it is the whole point of the tool, not an afterthought.
+// `dl exam42` works.
+//
+// The note — the whole point of the tool — no longer lives here but in the
+// notes vault, as a page: Page is that page's path, relative to the vault
+// ("total", "total/étape 2"). It is empty until the note is first written,
+// and until then the slot's page is its default one: see Store.Pages.
+//
+// Note is the note as older versions stored it. MigratePages moves it into
+// the vault on the first run and empties it; nothing reads it after that.
 type Slot struct {
 	Number  int       `json:"-"`
 	Name    string    `json:"name,omitempty"`
 	Path    string    `json:"path"`
 	Note    string    `json:"note,omitempty"`
+	Page    string    `json:"page,omitempty"`
 	Updated time.Time `json:"updated"`
 }
 
@@ -39,21 +48,28 @@ func (s Slot) DisplayName() string {
 	return filepath.Base(s.Path)
 }
 
-// HasNote reports whether the slot carries anything worth reading. Whitespace
+// HasNote reports whether the slot still carries a note in the old, inline
+// form, i.e. one MigratePages has yet to move into the vault. Whitespace
 // left behind by an aborted edit does not count.
 func (s Slot) HasNote() bool {
 	return strings.TrimSpace(s.Note) != ""
 }
 
-// NoteFirstLine is the first non-blank line of the note, used for one-line
-// previews. It returns "" when there is no note.
-func (s Slot) NoteFirstLine() string {
-	for _, line := range strings.Split(s.Note, "\n") {
-		if t := strings.TrimSpace(line); t != "" {
-			return t
-		}
+// DefaultPage is the page a slot gets when none was set: its name, or else
+// its directory's base name — the label the listing shows for it.
+//
+// A page name is a directory in the vault and a [[link]] in its parent, so
+// it cannot hold a slash, and must not start with a dot (the vault is a git
+// repository; ".git" is taken). A label that is nothing but those falls
+// back to "slot-<number>".
+func (s Slot) DefaultPage() string {
+	p := strings.NewReplacer("/", "-", "\\", "-").Replace(s.DisplayName())
+	p = strings.TrimLeft(strings.TrimSpace(p), ".")
+	p = strings.TrimSpace(p)
+	if p == "" || p == "-" {
+		return "slot-" + strconv.Itoa(s.Number)
 	}
-	return ""
+	return p
 }
 
 // Exists reports whether the slot still points at a real directory. A path

@@ -68,13 +68,3 @@ func TestShortPathCollapsesHome(t *testing.T) {
 		}
 	}
 }
-
-func TestNoteFirstLine(t *testing.T) {
-	s := Slot{Note: "\n\nscrape the listing pages\npagination stops at p.4\n"}
-	if got := s.NoteFirstLine(); got != "scrape the listing pages" {
-		t.Fatalf("NoteFirstLine() = %q", got)
-	}
-	if got := (Slot{}).NoteFirstLine(); got != "" {
-		t.Fatalf("NoteFirstLine() on empty note = %q, want empty", got)
-	}
-}
