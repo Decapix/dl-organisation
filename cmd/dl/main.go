@@ -140,9 +140,8 @@ func runStoreCommand(cmd cli.Command) error {
 	}
 
 	vault := notes.Vault{Root: notes.DefaultRoot(os.Getenv, home)}
-	syncer := notes.Syncer{Root: vault.Root, Git: notes.OSGit{}}
 	host := shortHostname()
-	migratePages(dir, vault, syncer, host, home)
+	migratePages(dir, vault, host, home)
 
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -161,7 +160,6 @@ func runStoreCommand(cmd cli.Command) error {
 		// real terminal: a pipe or NO_COLOR gets plain text.
 		Renderer: lipgloss.NewRenderer(os.Stdout),
 		Notes:    vault,
-		Sync:     syncer,
 		Sessions: sessions.Source{
 			Host: os.Getenv("DL_SESSIONS_HOST"),
 			Self: host,
@@ -184,15 +182,12 @@ func runStoreCommand(cmd cli.Command) error {
 // notes vault, the first time a version that has the vault runs. It is a
 // single read of the store when there is nothing to move.
 //
-// It pulls first: if the other machine migrated already, its pages are
-// then here, and this machine's notes for the same projects are added to
-// them under a heading instead of clashing with them in git.
-func migratePages(dir string, vault notes.Vault, syncer notes.Syncer, host, home string) {
+// A page that already exists — written by hand, or copied over from the
+// other machine — is kept, and this machine's note is added to it under a
+// heading instead of replacing it.
+func migratePages(dir string, vault notes.Vault, host, home string) {
 	if !slots.NeedsPageMigration(dir) {
 		return
-	}
-	if err := syncer.Pull(); err != nil {
-		fmt.Fprintf(os.Stderr, "dl: %v\n", err)
 	}
 	imp := notes.Importer{Vault: vault, Host: host, Date: time.Now().Format("2006-01-02")}
 	pages, err := slots.MigratePages(dir, imp)
@@ -200,9 +195,6 @@ func migratePages(dir string, vault notes.Vault, syncer notes.Syncer, host, home
 		fmt.Fprintf(os.Stderr, "dl: moved %d note%s into %s (the old store is kept as %s)\n",
 			len(pages), pluralS(len(pages)), slots.ShortPath(vault.Root, home),
 			slots.ShortPath(filepath.Join(dir, slots.PagesBackupName), home))
-		if err := syncer.Commit("dl: import slot notes from " + host); err != nil {
-			fmt.Fprintf(os.Stderr, "dl: %v\n", err)
-		}
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "dl: could not move every note into the notes vault: %v\n", err)

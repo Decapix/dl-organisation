@@ -3,10 +3,7 @@ package actions
 import (
 	"bytes"
 	"errors"
-	"fmt"
-	"io"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -14,28 +11,6 @@ import (
 	"github.com/Decapix/dl-organisation/internal/sessions"
 	"github.com/Decapix/dl-organisation/internal/slots"
 )
-
-// fakeSync records what the actions ask of the vault's git.
-type fakeSync struct {
-	calls   []string
-	pullErr error
-}
-
-func (f *fakeSync) Pull() error {
-	f.calls = append(f.calls, "pull")
-	return f.pullErr
-}
-
-func (f *fakeSync) Commit(message string) error {
-	f.calls = append(f.calls, "commit "+message)
-	return nil
-}
-
-func (f *fakeSync) Sync(out io.Writer) error {
-	f.calls = append(f.calls, "sync")
-	fmt.Fprintln(out, "notes in sync")
-	return nil
-}
 
 // fakeSessions serves a fixed listing.
 type fakeSessions struct {
@@ -65,25 +40,6 @@ func TestCDPrintsThePageAndItsSubPages(t *testing.T) {
 	}
 }
 
-// The note may have been written on the other machine: pull before
-// reading it. A pull that fails is a warning, not a failed jump.
-func TestCDPullsFirstAndSurvivesAFailedPull(t *testing.T) {
-	env, out, errb := testEnv(t)
-	env.CDFile = filepath.Join(t.TempDir(), "cdfile")
-	env.Sync = &fakeSync{pullErr: errors.New("notes: could not pull (timed out); showing the local copy")}
-	putWithNote(t, env, slots.Slot{Number: 7, Name: "total", Path: t.TempDir(), Note: "local copy"})
-
-	if err := Run(env, cli.Command{Action: cli.ActionCD, Ref: "7"}); err != nil {
-		t.Fatalf("a failed pull failed the jump: %v", err)
-	}
-	if !strings.Contains(out.String(), "local copy") {
-		t.Fatalf("output = %q, want the local note", out.String())
-	}
-	if !strings.Contains(errb.String(), "could not pull") {
-		t.Fatalf("stderr = %q, want the warning", errb.String())
-	}
-}
-
 // A page holding only its title is not a note: nothing is printed for it.
 func TestCDIgnoresATitleOnlyPage(t *testing.T) {
 	env, out, _ := testEnv(t)
@@ -96,21 +52,6 @@ func TestCDIgnoresATitleOnlyPage(t *testing.T) {
 	}
 	if out.String() != "" {
 		t.Fatalf("output = %q, want nothing", out.String())
-	}
-}
-
-func TestSeeLongPullsButTheShortListDoesNot(t *testing.T) {
-	for _, long := range []bool{false, true} {
-		env, _, _ := testEnv(t)
-		sync := &fakeSync{}
-		env.Sync = sync
-		env.Store.Put(slots.Slot{Number: 1, Path: "/a"})
-		if err := Run(env, cli.Command{Action: cli.ActionSee, Long: long}); err != nil {
-			t.Fatal(err)
-		}
-		if pulled := len(sync.calls) > 0; pulled != long {
-			t.Errorf("long=%v: pulled=%v", long, pulled)
-		}
 	}
 }
 
@@ -214,18 +155,6 @@ func TestPageOfOutsideEverySlotIsSilent(t *testing.T) {
 	}
 }
 
-func TestSyncRunsTheSyncer(t *testing.T) {
-	env, out, _ := testEnv(t)
-	sync := &fakeSync{}
-	env.Sync = sync
-	if err := Run(env, cli.Command{Action: cli.ActionSync}); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(sync.calls, []string{"sync"}) || !strings.Contains(out.String(), "in sync") {
-		t.Fatalf("calls = %q, output = %q", sync.calls, out.String())
-	}
-}
-
 func TestSessionsPrintsTheProjectGroupedBySubPage(t *testing.T) {
 	env, out, _ := testEnv(t)
 	env.Store.Put(slots.Slot{Number: 7, Name: "total", Path: "/srv/total"})
@@ -262,28 +191,6 @@ func TestSessionsReportsAnUnreachableHost(t *testing.T) {
 	err := Run(env, cli.Command{Action: cli.ActionSessions, Ref: "total"})
 	if err == nil || err.Error() != "sessions: fugax unreachable" {
 		t.Fatalf("err = %v", err)
-	}
-}
-
-// The browser pulls once at start; commands it runs afterwards do not pull
-// again, so a jump does not wait on the server a second time.
-func TestSessionSkipsThePullOnceTheBrowserPulled(t *testing.T) {
-	s := testSession(t)
-	sync := &fakeSync{}
-	s.Sync = sync
-	seedSlot(t, s, slots.Slot{Number: 1, Name: "a", Path: "/a"})
-
-	if err := s.Run(cli.Command{Action: cli.ActionAbout, Ref: "1"}, &bytes.Buffer{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SyncNotes(); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Run(cli.Command{Action: cli.ActionAbout, Ref: "1"}, &bytes.Buffer{}); err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"pull", "pull"}; !reflect.DeepEqual(sync.calls, want) {
-		t.Fatalf("calls = %q, want one pull from about and one from SyncNotes", sync.calls)
 	}
 }
 

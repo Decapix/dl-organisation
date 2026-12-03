@@ -80,7 +80,7 @@ type PageImporter interface {
 
 // NeedsPageMigration reports whether the store still holds notes in the old
 // inline form. It is cheap, so main checks it on every run, and only pays
-// for a pull and a migration when it says yes.
+// for a migration when it says yes.
 func NeedsPageMigration(dir string) bool {
 	st, err := Open(dir)
 	if err != nil {

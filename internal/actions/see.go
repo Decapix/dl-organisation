@@ -37,11 +37,6 @@ func See(env *Env, cmd cli.Command) error {
 
 	fmt.Fprintf(env.Out, "%d slot%s\n\n", len(all), plural(len(all)))
 
-	// The long form prints the notes, so it reads them fresh; the short
-	// form only needs to know which pages say something, and stays instant.
-	if cmd.Long {
-		env.pull()
-	}
 	pages := make(map[int]notes.Page, len(all))
 	for _, sl := range all {
 		pages[sl.Number] = env.loadPage(sl)

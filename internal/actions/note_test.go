@@ -3,7 +3,6 @@ package actions
 import (
 	"errors"
 	"os"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -63,27 +62,6 @@ func TestEditCreatesANewPageWithATitle(t *testing.T) {
 	// Opened and closed without writing: there is no note yet.
 	if !strings.Contains(out.String(), "is empty") {
 		t.Fatalf("output = %q", out.String())
-	}
-}
-
-// The edit is committed once the editor exits; the pull comes first so the
-// page opened is the latest.
-func TestEditPullsThenCommits(t *testing.T) {
-	env, _, _ := testEnv(t)
-	sync := &fakeSync{}
-	env.Sync = sync
-	env.Editor = &editor.Fake{FileHook: func(string) error {
-		sync.calls = append(sync.calls, "editor")
-		return nil
-	}}
-	env.Store.Put(slots.Slot{Number: 7, Name: "proj", Path: "/tmp/x"})
-
-	if err := Run(env, cli.Command{Action: cli.ActionEdit, Ref: "7"}); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"pull", "editor", "commit dl: proj"}
-	if !reflect.DeepEqual(sync.calls, want) {
-		t.Fatalf("calls = %q, want %q", sync.calls, want)
 	}
 }
 
@@ -271,8 +249,6 @@ func TestRenameRejectsANameWithSpaces(t *testing.T) {
 // must not cost them.
 func TestSetNoteAppendsALine(t *testing.T) {
 	env, out, _ := testEnv(t)
-	sync := &fakeSync{}
-	env.Sync = sync
 	putWithNote(t, env, slots.Slot{Number: 7, Name: "proj", Path: "/tmp/x", Note: "old\n- [[étape 1]]"})
 
 	err := Run(env, cli.Command{Action: cli.ActionSetNote, Ref: "7", Note: "new\n"})
@@ -284,9 +260,6 @@ func TestSetNoteAppendsALine(t *testing.T) {
 	}
 	if got, _ := env.Store.Get(7); got.Page != "proj" {
 		t.Fatalf("Page = %q, want it fixed", got.Page)
-	}
-	if want := []string{"pull", "commit dl: proj"}; !reflect.DeepEqual(sync.calls, want) {
-		t.Fatalf("sync calls = %q, want %q", sync.calls, want)
 	}
 	if !strings.Contains(out.String(), "added to page proj") {
 		t.Fatalf("output = %q", out.String())

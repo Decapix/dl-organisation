@@ -306,11 +306,10 @@ func (v Vault) Append(page, title, text string) error {
 }
 
 // Import puts a note carried over from slots.json into a page. A new page
-// gets the note under its title; a page that already exists — typically
-// created by the same migration on the other machine and pulled since —
-// keeps what it had and gets the note in a section saying where it came
-// from, so two machines' notes for one project end up side by side rather
-// than one overwriting the other.
+// gets the note under its title; a page that already exists — written by
+// hand, or copied over from the other machine — keeps what it had and gets
+// the note in a section saying where it came from, so two notes for one
+// project end up side by side rather than one overwriting the other.
 //
 // Either way the page's top-level component is linked from the root page,
 // which is the project index.

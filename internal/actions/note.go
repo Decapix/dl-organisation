@@ -15,8 +15,7 @@ import (
 // The editor gets the page's note.md itself rather than a copy, so that it
 // can follow the page's [[links]] down to its sub-pages: the user's Vim
 // plugin turns the vault into a tree of pages from there. The page is
-// pulled before it is opened, created with a title line if it is new, and
-// committed and pushed afterwards.
+// created with a title line if it is new.
 //
 // The editor runs without the store's lock — it may stay open for an hour,
 // and every other dl would wait for it. The only store write, fixing the
@@ -43,17 +42,12 @@ func Edit(env *Env, cmd cli.Command) error {
 }
 
 // editPage is the editor round trip on a page, shared by --edit and
-// --set -e: pull, create if new, edit in place, commit.
+// --set -e: create if new, then edit in place.
 func editPage(env *Env, page, title string) error {
-	env.pull()
 	if _, err := env.Notes.Ensure(page, title); err != nil {
 		return err
 	}
-	err := env.Editor.EditFile(env.Notes.File(page))
-	// Commit even when the editor failed: it may have saved before it did,
-	// and what is on disk is what the user will see next time anyway.
-	env.commit(page)
-	if err != nil {
+	if err := env.Editor.EditFile(env.Notes.File(page)); err != nil {
 		return fmt.Errorf("the editor failed: %w", err)
 	}
 	return nil
@@ -158,14 +152,12 @@ func SetNote(env *Env, cmd cli.Command) error {
 	return nil
 }
 
-// appendToPage is the shared tail of -m and --set -m: pull, append, commit.
+// appendToPage is the shared tail of -m and --set -m.
 func appendToPage(env *Env, page, title, text string) error {
-	env.pull()
 	if err := env.Notes.Append(page, title, text); err != nil {
 		rescue(env, text)
 		return err
 	}
-	env.commit(page)
 	return nil
 }
 

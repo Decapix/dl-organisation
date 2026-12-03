@@ -36,7 +36,6 @@ NOTES AND SESSIONS
       --page <ref> [page] print a slot's notes page, or point it at another
       --page-of <dir>     print the page of the slot a directory is in
       --sessions <ref>    list the Claude sessions of a slot's project
-  sync                    commit, pull and push the notes vault
 
 OTHER
       --move <ref> <to>   move a slot to another number
@@ -62,8 +61,7 @@ Run "dl -s --help" (or -c, -l, -e ...) for an action's own options.
   The bare form "dl <ref>" does the same thing and is shorter.
   Arriving at a slot prints its note, so you land on where you left off,
   followed by the names of its sub-pages. The note is the slot's page in
-  the notes vault; when the vault is a git repository with a remote, dl
-  pulls first (three seconds at most) so you read the latest version.
+  the notes vault.
 
   This needs the shell integration to actually move your shell:
   add   eval "$(dl init zsh)"   to your shell rc file.
@@ -129,8 +127,7 @@ EXAMPLES
   Slots that belong to a group are drawn under its letter.
 
 OPTIONS
-  -v, --long    print each note in full under its slot (pulls the
-                notes vault first, like dl <ref>)
+  -v, --long    print each note in full under its slot
   -q, --quiet   print paths only, one per line, for piping
 
   -v and -q cannot be combined.
@@ -149,8 +146,6 @@ EXAMPLES
   page that does not exist yet is created with a title line first, and
   linked from its parent page.
 
-  When the vault is a git repository, dl pulls before opening the page
-  and, once the editor exits, commits and pushes in the background.
   "dl --page" says which page a slot uses.
 
 EXAMPLES
@@ -301,21 +296,6 @@ EXAMPLES
 EXAMPLES
   dl --sessions total
   DL_SESSIONS_HOST=fugax dl --sessions 7
-`,
-
-	ActionSync: `dl sync — commit, pull and push the notes vault
-
-  Commits every change in the vault ("dl sync"), pulls with rebase and
-  pushes, saying what it does. dl already pulls before showing a note
-  and pushes after writing one, in the background and without waiting;
-  sync is for the rest: pages edited by other tools, a push that failed
-  while the other machine was out of reach, or just checking.
-
-  The vault must be a git repository with a remote; dl does not set
-  one up.
-
-EXAMPLES
-  dl sync
 `,
 
 	ActionDoctor: `dl doctor — report slots whose path is gone

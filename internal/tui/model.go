@@ -31,9 +31,8 @@ type Session interface {
 	CurrentDir() string // what `a` would save
 	HomeDir() string    // for shortening paths for display
 
-	// SyncNotes pulls the notes vault. It may take seconds, so the
-	// browser calls it in the background, as it does ListSessions.
-	SyncNotes() error
+	// ListSessions may take seconds when the sessions are on another
+	// machine, so the browser calls it in the background.
 	ListSessions() sessions.Listing
 	OpenSession(name string) error
 	SetSessionPage(name, page string) error
@@ -252,11 +251,10 @@ func (m Model) slotExists(sl slots.Slot) bool {
 	return sl.Exists()
 }
 
-// Init loads the slots and their pages at once, and starts the two slow
-// things in the background: pulling the notes from the other machine, and
-// listing the sessions. The list is usable before either answers.
+// Init loads the slots and their pages at once, and lists the sessions in
+// the background. The list is usable before the sessions arrive.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.reload(), m.syncNotes(), m.loadSessions())
+	return tea.Batch(m.reload(), m.loadSessions())
 }
 
 // reloadMsg carries a fresh slot list, its groups and pages, or the error
@@ -284,14 +282,6 @@ func (m Model) reload() tea.Cmd {
 		pages, err := m.session.Pages()
 		return reloadMsg{slots: got, groups: groups, pages: pages, err: err}
 	}
-}
-
-// notesSyncedMsg says the background pull is over.
-type notesSyncedMsg struct{ err error }
-
-// syncNotes pulls the notes vault in the background.
-func (m Model) syncNotes() tea.Cmd {
-	return func() tea.Msg { return notesSyncedMsg{err: m.session.SyncNotes()} }
 }
 
 // selectedRow is the line under the cursor. Its zero value is a row covering
@@ -456,14 +446,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.pages = msg.pages
 		m.applyFilter()
 		return m, nil
-
-	case notesSyncedMsg:
-		// A failed pull is worth a line: the notes on screen may be behind
-		// the other machine's. The list stays usable either way.
-		if msg.err != nil {
-			m.status = msg.err.Error()
-		}
-		return m, m.reload()
 
 	case sessionsMsg:
 		m.listing = msg.listing

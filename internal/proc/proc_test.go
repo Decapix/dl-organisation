@@ -27,7 +27,7 @@ func TestOutputReportsTheLastLineOfStderrOnFailure(t *testing.T) {
 }
 
 // The deadline must hold even when the child has a child of its own holding
-// the output pipe — the shape of git running ssh.
+// the output pipe — the shape of a script running ssh.
 func TestOutputHonoursTheDeadlineThroughGrandchildren(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()

@@ -5,8 +5,8 @@ lets you jump back with four keystrokes, and — the part that makes it more tha
 a bookmark manager — prints the note you left there when you arrive.
 
 The notes are pages of a notes vault (`~/notes`), a tree you can grow a project
-into — the project, its steps, their details — kept in sync between machines
-with git. And for each project, `dl` lists the Claude Code sessions working on
+into — the project, its steps, their details — a plain local directory of
+Markdown files. And for each project, `dl` lists the Claude Code sessions working on
 it, step by step, and opens one in a new window with one key.
 
 ```
@@ -81,7 +81,6 @@ NOTES AND SESSIONS
       --page <ref> [page] print a slot's notes page, or point it at another
       --page-of <dir>     print the page of the slot a directory is in
       --sessions <ref>    list the Claude sessions of a slot's project
-  sync                    commit, pull and push the notes vault
 
 OTHER
       --move <ref> <to>   move a slot to another number
@@ -141,7 +140,7 @@ slot.
 | `s` `tab` | move into the slot's Claude sessions; `esc` goes back |
 | `⏎` on a session | open it in a new terminal window; the browser stays open |
 | `p` on a session | move it to another step of the project |
-| `R` | fetch the sessions again and pull the notes |
+| `R` | fetch the sessions again and re-read the notes |
 | `?` | every key |
 | `q` `ctrl-c` | quit without moving |
 
@@ -209,26 +208,13 @@ lies in (the deepest one), and exits 1 silently when there is none.
 
 **First run.** The notes used to live in `slots.json`. The first run of this
 version moves each one into its page and keeps the old store as
-`slots.json.bak-pages`. A page that already exists — the other machine got
-there first — keeps its text and gets this machine's note under
-`## Importé de <host> le <date>`.
+`slots.json.bak-pages`. A page that already exists — written by hand, or
+copied over from another machine — keeps its text and gets this machine's
+note under `## Importé de <host> le <date>`.
 
-### Sync
-
-The vault is meant to be a git repository, cloned on each machine from one
-remote (for instance a bare `~/notes.git` on the server). `dl` keeps it in step,
-best effort, and never fails a command over it:
-
-- before showing a note (`dl 7`, `-a`, `-l -v`, `-e`, the browser) it runs
-  `git pull --rebase --autostash`, giving up after three seconds and showing
-  the local copy;
-- after writing one (`-e`, `-m`, the first-run import) it commits everything
-  pending and pushes in the background, so the prompt comes back at once;
-- `dl sync` does it all in the foreground — commit, pull, push — and says what
-  happened. It is also how pages written by other tools get committed.
-
-A vault that is not a git repository, or has no remote, is simply local. `dl`
-never creates or configures the repository.
+The vault is local: `dl` reads and writes its files and nothing else. It does
+not commit, pull or push, even when the directory happens to be a git
+repository.
 
 ### Sessions
 

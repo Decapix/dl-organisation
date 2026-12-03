@@ -1,9 +1,18 @@
-# dl — notes as pages, synced, with the project's Claude sessions
+# dl — notes as pages, with the project's Claude sessions
 
 Design spec, 2026-12-03. Implemented on branch `notes-projets`.
 
 Decisions taken during implementation, beyond the brief, are marked
 **[decision]**.
+
+**Update 2026-12-03: git sync removed at the user's request.** The first
+version also kept the vault in step between machines with git (pull before
+reading, commit and background push after writing, `dl sync`). The user does
+not want the notes synchronised between machines, so the feature was removed
+entirely, not just disabled: `notes.Syncer`, the `Git` interface, the
+`NoteSync` seam, every pull/commit/push call, the browser's background pull
+and `dl sync` are gone. The vault is a plain local directory; dl never runs
+git on it. Section 6 records what was removed.
 
 ## 1. Why
 
@@ -14,7 +23,7 @@ Code, reached from a laptop (saevissima) over mosh, and starts the day with
 1. Notion-like notes: a tree of pages (project → steps → …), edited in Vim.
 2. In dl, per project, its Claude/tmux sessions, organised by step.
 3. One key to open a new terminal window attached to a session.
-4. The same notes on both machines.
+4. ~~The same notes on both machines.~~ Dropped: see the update above.
 
 ## 2. Notes vault
 
@@ -77,35 +86,29 @@ Code, reached from a laptop (saevissima) over mosh, and starts the day with
 
 ## 5. First-run migration
 
-`slots.NeedsPageMigration` (one read) → pull → `slots.MigratePages`:
+`slots.NeedsPageMigration` (one read) → `slots.MigratePages`:
 backup `slots.json.bak-pages` once (a second migration never overwrites it),
 compute all pages first, then per slot with a note: `Vault.Import` (new page:
 `# <display name>\n\n<note>\n`; existing page: append
 `\n## Importé de <host> le <YYYY-MM-DD>\n\n<note>\n`), link the top component
 from the root (`# Notes\n\n` created if needed), set Page, clear Note, save
-after each slot so a failure never re-imports a moved note. Then commit
-`dl: import slot notes from <host>` and push in the background.
+after each slot so a failure never re-imports a moved note. The
+`## Importé de <host>` section covers a page that already exists — written by
+hand, or copied from the other machine.
 
-## 6. Sync (`notes.Syncer`, `Git` interface, fake in tests)
+## 6. Sync — removed
 
-- Active only if `<vault>/.git` exists; pull/push only if `git remote` is
-  non-empty.
-- `Pull`: `pull --rebase --autostash -q`, 3 s deadline, error → one line on
-  stderr ("showing the local copy"). **[decision]** If HEAD is then ahead of
-  its upstream (an earlier push failed), push again in the background.
-- `Commit(msg)`: `status --porcelain` → `add -A` → `commit -q -m "dl: <page>"`
-  → background `push -q`.
-- `Sync` (`dl sync`): commit "dl sync", pull, push, printing each step; the
-  only part that fails loudly.
-- Processes (`internal/proc`) run in their own session (`Setsid`): no
-  controlling terminal, so ssh/git cannot prompt into the browser; a
-  timeout kills the whole process group (ssh under git included);
-  `GIT_TERMINAL_PROMPT=0`.
-- **[decision]** Pull also happens before `-e`/`-m` (writing onto a stale
-  page means a rebase conflict later) and before `--sessions` (sub-pages).
-- **[decision]** The browser pulls once, in the background, at start (and on
-  `R`), then reloads; commands it runs afterwards (jump, edit) skip their own
-  pull (`Session.pulled`).
+Removed on 2026-12-03 at the user's request; dl never runs git on the vault.
+Gone: `internal/notes/sync.go` (`Syncer`, `Git`, `OSGit`, `ErrNotARepo`) and
+its tests, including the real-git integration test; `actions.NoteSync`,
+`Env.Sync`/`Session.Sync`, `Env.pull`/`Env.commit`, `Session.SyncNotes`, the
+`noPull` wrapper; the browser's background pull (`notesSyncedMsg`); the
+migration's pull and commit; `cli.ActionSync` with its parser, help page and
+tests. `dl sync` is now an ordinary bare reference (a slot named `sync`).
+
+What stays from that work: processes (`internal/proc`) still run in their own
+session (`Setsid`), so ssh cannot prompt into the browser, and a timeout kills
+the whole process group; sessions and the opener use it.
 
 ## 7. Sessions (`internal/sessions`)
 
@@ -134,9 +137,9 @@ after each slot so a failure never re-imports a moved note. Then commit
 
 ## 8. Browser
 
-- `Session` interface gains `Pages`, `SyncNotes`, `ListSessions`,
-  `OpenSession`, `SetSessionPage`. `Init` = reload + background pull +
-  background session listing; listing cached for the browser's lifetime.
+- `Session` interface gains `Pages`, `ListSessions`, `OpenSession`,
+  `SetSessionPage`. `Init` = reload + background session listing; listing
+  cached for the browser's lifetime.
 - Pane: group head (as before), page body, blank line, `sessions [on HOST]`,
   project sessions, then each step as a sub-heading (`—` when empty).
   "loading…" until the listing arrives; the error with "R retries".
@@ -144,7 +147,8 @@ after each slot so a failure never re-imports a moved note. Then commit
   below 60 columns, while loading, on error, or with no session); `↑↓ j k`
   pick (the pane scrolls to keep the selection visible); `⏎` open; `p` pick a
   page among the project and its steps (`←→`, `⏎`, `esc`), run in the
-  background then refetch; `R` refetch + pull; `esc`/`tab`/`s`/`q` back.
+  background then refetch; `R` refetch + re-read the pages;
+  `esc`/`tab`/`s`/`q` back.
 - `/` matches the page text instead of `Slot.Note`.
 - **[decision]** Footer: `s sessions` replaces `c compact` to stay under 80
   columns; compact remains on `?`. The `?` page gains a CLAUDE SESSIONS
@@ -154,6 +158,5 @@ after each slot so a failure never re-imports a moved note. Then commit
 
 ## 9. Out of scope
 
-Group notes stay in `slots.json`. No creation of the git repository, no
-conflict resolution beyond `--rebase --autostash` (a failed rebase is left to
-the user and reported by `dl sync`). Sessions are not created from dl.
+Group notes stay in `slots.json`. No synchronisation of the vault between
+machines (removed, see section 6). Sessions are not created from dl.

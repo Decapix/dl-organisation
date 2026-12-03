@@ -228,8 +228,8 @@ func TestImportIntoANewPage(t *testing.T) {
 	}
 }
 
-// The other machine migrated first and its page was pulled: ours goes under
-// a heading saying where it came from, and theirs is kept.
+// The page exists already (the other machine's, copied over): ours goes
+// under a heading saying where it came from, and theirs is kept.
 func TestImportIntoAnExistingPageAppendsASection(t *testing.T) {
 	v := testVault(t)
 	write(t, v, "total", "# total\n\nfrom fugax\n")

@@ -53,11 +53,9 @@ func press(m Model, keys ...tea.KeyMsg) (Model, tea.Cmd) {
 	return m, cmd
 }
 
-// The browser opens at once and fetches the slow things — the pull and the
-// session list — in the background.
-func TestInitPullsTheNotesAndListsTheSessionsInTheBackground(t *testing.T) {
-	f := projectSession()
-	cmd := New(f).Init()
+// The browser opens at once and lists the sessions in the background.
+func TestInitListsTheSessionsInTheBackground(t *testing.T) {
+	cmd := New(projectSession()).Init()
 	batch, ok := cmd().(tea.BatchMsg)
 	if !ok {
 		t.Fatalf("Init() = %T, want a batch", cmd())
@@ -67,28 +65,10 @@ func TestInitPullsTheNotesAndListsTheSessionsInTheBackground(t *testing.T) {
 		kinds = append(kinds, fmt.Sprintf("%T", c()))
 	}
 	got := strings.Join(kinds, " ")
-	for _, want := range []string{"reloadMsg", "notesSyncedMsg", "sessionsMsg"} {
+	for _, want := range []string{"reloadMsg", "sessionsMsg"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Init runs %s, missing %s", got, want)
 		}
-	}
-	if f.synced != 1 {
-		t.Errorf("SyncNotes called %d times, want 1", f.synced)
-	}
-}
-
-// Once the pull is over the pages are re-read; a failed pull says so.
-func TestAFinishedPullReloads(t *testing.T) {
-	m := newTestModel(projectSession())
-	next, cmd := m.Update(notesSyncedMsg{err: errors.New("notes: could not pull (timed out); showing the local copy")})
-	if cmd == nil {
-		t.Fatal("no reload after the pull")
-	}
-	if _, ok := cmd().(reloadMsg); !ok {
-		t.Fatalf("after the pull: %T, want a reload", cmd())
-	}
-	if !strings.Contains(next.(Model).status, "local copy") {
-		t.Fatalf("status = %q, want the pull warning", next.(Model).status)
 	}
 }
 
@@ -275,8 +255,8 @@ func TestPEscCancels(t *testing.T) {
 	}
 }
 
-// R fetches the sessions again and pulls the notes, from the list and from
-// the sessions.
+// R fetches the sessions again and re-reads the pages, from the list and
+// from the sessions.
 func TestRRefreshes(t *testing.T) {
 	for _, keys := range [][]tea.KeyMsg{{key('R')}, {key('s'), key('R')}} {
 		f := projectSession()
@@ -285,12 +265,12 @@ func TestRRefreshes(t *testing.T) {
 		if cmd == nil || !strings.Contains(m.status, "refreshing") {
 			t.Fatalf("R: cmd %v, status %q", cmd, m.status)
 		}
-		batch := cmd().(tea.BatchMsg)
-		for _, c := range batch {
-			c()
+		var kinds []string
+		for _, c := range cmd().(tea.BatchMsg) {
+			kinds = append(kinds, fmt.Sprintf("%T", c()))
 		}
-		if f.synced != 1 {
-			t.Fatalf("R pulled %d times, want 1", f.synced)
+		if got := strings.Join(kinds, " "); !strings.Contains(got, "reloadMsg") || !strings.Contains(got, "sessionsMsg") {
+			t.Fatalf("R runs %s, want a reload and the sessions", got)
 		}
 	}
 }

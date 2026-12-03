@@ -180,10 +180,11 @@ func (m Model) enterSessions() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// refresh is R: fetch the sessions again and pull the notes.
+// refresh is R: fetch the sessions again and re-read the pages, which an
+// editor or an agent may have changed since.
 func (m Model) refresh() (tea.Model, tea.Cmd) {
 	m.status = "refreshing the sessions and the notes…"
-	return m, tea.Batch(m.loadSessions(), m.syncNotes())
+	return m, tea.Batch(m.loadSessions(), m.reload())
 }
 
 // handleSessionsKey is the keymap while the cursor is in the sessions.

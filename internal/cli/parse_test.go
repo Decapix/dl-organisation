@@ -80,11 +80,6 @@ func TestParseTable(t *testing.T) {
 		{"page of a directory", []string{"--page-of", "/srv/total/src"},
 			Command{Action: ActionPageOf, Dir: "/srv/total/src"}},
 		{"sessions", []string{"--sessions", "total"}, Command{Action: ActionSessions, Ref: "total"}},
-		{"sync", []string{"sync"}, Command{Action: ActionSync}},
-		{"sync help", []string{"sync", "--help"}, Command{Action: ActionHelp, HelpFor: ActionSync}},
-		// Like doctor, sync is a word only in first position, so a slot
-		// named sync stays reachable.
-		{"a slot named sync", []string{"-c", "sync"}, Command{Action: ActionCD, Ref: "sync"}},
 
 		{"global help", []string{"-h"}, Command{Action: ActionHelp, HelpFor: ActionTUI}},
 		{"global help long", []string{"--help"}, Command{Action: ActionHelp, HelpFor: ActionTUI}},
@@ -144,7 +139,6 @@ func TestParseErrors(t *testing.T) {
 		{"page with too much", []string{"--page", "7", "a", "b"}},
 		{"page-of without a dir", []string{"--page-of"}},
 		{"sessions without a ref", []string{"--sessions"}},
-		{"sync takes no arguments", []string{"sync", "now"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

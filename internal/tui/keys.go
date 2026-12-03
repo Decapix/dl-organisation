@@ -79,7 +79,7 @@ var helpSections = []helpSection{
 		{"s tab", "into the slot's sessions (under its note); esc back"},
 		{"⏎", "on a session: open it in a new window, dl stays open"},
 		{"p", "on a session: move it to another step of the project"},
-		{"R", "refresh the sessions and pull the notes"},
+		{"R", "refresh the sessions and re-read the notes"},
 	}},
 	{"OTHER", []helpRow{
 		{"/", "filter by name, path or note"},

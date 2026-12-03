@@ -17,7 +17,6 @@ func About(env *Env, cmd cli.Command) error {
 	if err != nil {
 		return err
 	}
-	env.pull()
 	page := env.loadPage(sl)
 	fmt.Fprintf(env.Out, "slot %d  %s  %s\n", sl.Number, sl.DisplayName(),
 		slots.ShortPath(sl.Path, env.Home))

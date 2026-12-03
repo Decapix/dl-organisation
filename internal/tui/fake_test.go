@@ -35,8 +35,6 @@ type fakeSession struct {
 	opened  []string         // every OpenSession call
 	moved   []string         // every SetSessionPage call, "name -> page"
 	openErr error
-	syncErr error
-	synced  int // SyncNotes calls
 }
 
 func (f *fakeSession) Slots() ([]slots.Slot, error) {
@@ -57,11 +55,6 @@ func (f *fakeSession) Pages() (map[int]notes.Page, error) {
 		out[sl.Number] = notes.Page{Path: sl.DefaultPage(), Text: sl.Note}
 	}
 	return out, nil
-}
-
-func (f *fakeSession) SyncNotes() error {
-	f.synced++
-	return f.syncErr
 }
 
 func (f *fakeSession) ListSessions() sessions.Listing { return f.listing }

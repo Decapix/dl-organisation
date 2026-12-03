@@ -21,17 +21,6 @@ import (
 	"github.com/Decapix/dl-organisation/internal/slots"
 )
 
-// NoteSync keeps the notes vault in step with the other machine.
-// notes.Syncer implements it; nil means the vault is purely local.
-//
-// Pull and Commit are best effort: their errors are worth a line on stderr
-// and nothing more. Sync is `dl sync`, which reports for real.
-type NoteSync interface {
-	Pull() error
-	Commit(message string) error
-	Sync(out io.Writer) error
-}
-
 // SessionSource lists the Claude sessions and files one under a page.
 // sessions.Source implements it.
 type SessionSource interface {
@@ -55,10 +44,9 @@ type Env struct {
 	Editor editor.Editor
 	Now    func() time.Time // injected so tests get stable timestamps
 
-	// Notes is the vault the slots' notes live in, and Sync keeps it in
-	// step with the other machine (nil: no syncing).
+	// Notes is the vault the slots' notes live in: a local directory of
+	// pages.
 	Notes notes.Vault
-	Sync  NoteSync
 
 	// Sessions is where --sessions gets the Claude sessions from.
 	Sessions SessionSource
@@ -137,8 +125,6 @@ func Run(env *Env, cmd cli.Command) error {
 		return PageOf(env, cmd)
 	case cli.ActionSessions:
 		return Sessions(env, cmd)
-	case cli.ActionSync:
-		return Sync(env, cmd)
 	}
 	return fmt.Errorf("action %v is not implemented", cmd.Action)
 }

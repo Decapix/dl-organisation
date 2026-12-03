@@ -1,11 +1,10 @@
-// Package proc runs the helper programs dl leans on — git for the notes
-// vault, claude-session, tmux and ssh for the session list, the user's
-// window opener — in the two ways dl needs: waited for under a deadline, or
-// started and forgotten.
+// Package proc runs the helper programs dl leans on — claude-session, tmux
+// and ssh for the session list, the user's window opener — in the two ways
+// dl needs: waited for under a deadline, or started and forgotten.
 //
 // Both put the child in a session of its own, away from dl's terminal. That
 // is not tidiness. A program that wants a password (ssh to an unreachable or
-// key-less host, git over https) opens /dev/tty directly, whatever its stdin
+// key-less host) opens /dev/tty directly, whatever its stdin
 // is; inside the browser that prompt would land in the middle of the
 // alternate screen and steal the keyboard. Without a controlling terminal it
 // fails instead, which is what a best-effort background job should do.
@@ -16,7 +15,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -24,8 +22,9 @@ import (
 )
 
 // waitDelay is how long Output waits for the child's pipes to close after it
-// has been killed. ssh, run by git, inherits git's stdout: killing git alone
-// would leave Wait blocked on a pipe ssh still holds.
+// has been killed. A grandchild — ssh run by a script — inherits the
+// child's stdout: killing the child alone would leave Wait blocked on a pipe
+// the grandchild still holds.
 const waitDelay = 500 * time.Millisecond
 
 // Output runs name with args in dir and returns its standard output. The
@@ -37,10 +36,9 @@ const waitDelay = 500 * time.Millisecond
 func Output(ctx context.Context, dir, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	// Kill the whole process group: the child is its leader (Setsid), and
-	// its own children — ssh under git — belong to it.
+	// its own children belong to it.
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {
 			return nil
@@ -61,8 +59,8 @@ func Output(ctx context.Context, dir, name string, args ...string) (string, erro
 		if msg == "" {
 			return stdout.String(), fmt.Errorf("%s: %w", name, err)
 		}
-		// The last line is the one that says what went wrong; git and ssh
-		// both put context above it.
+		// The last line is the one that says what went wrong; ssh puts
+		// context above it.
 		if i := strings.LastIndexByte(msg, '\n'); i >= 0 {
 			msg = msg[i+1:]
 		}
@@ -73,12 +71,11 @@ func Output(ctx context.Context, dir, name string, args ...string) (string, erro
 
 // Start launches name with args in dir and returns as soon as it is running.
 // The child does not share dl's terminal or standard streams, and outlives
-// dl: it is how a push or a new terminal window happens without the shell
-// prompt, or the browser, waiting for it.
+// dl: it is how a new terminal window opens without the shell prompt, or
+// the browser, waiting for it.
 func Start(dir, name string, args ...string) error {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	// Nil streams are /dev/null: nothing the child prints can reach the
 	// screen dl is drawing.

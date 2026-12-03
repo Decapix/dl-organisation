@@ -9,8 +9,7 @@ import (
 
 // CD resolves a reference and hands the target directory to the shell wrapper
 // through $DL_CD_FILE, then prints the slot's note — its page in the notes
-// vault, pulled first so that a note written on the other machine is there —
-// and the names of the page's sub-pages.
+// vault — and the names of the page's sub-pages.
 //
 // Printing the note is the feature the old tool only half had: you jump back
 // into a project and immediately read what you were in the middle of.
@@ -52,7 +51,6 @@ func CD(env *Env, cmd cli.Command) error {
 		return fmt.Errorf("write the cd file: %w", err)
 	}
 
-	env.pull()
 	page := env.loadPage(sl)
 	worth := page.HasNote() || len(page.SubPages) > 0
 

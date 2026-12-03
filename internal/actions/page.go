@@ -17,28 +17,6 @@ import (
 // its caller, a script, handles on its own.
 var ErrSilent = errors.New("silent failure")
 
-// pull brings the vault up to date before something reads it, and says so
-// on stderr when it could not. It never fails the command: the local copy is
-// still worth showing.
-func (e *Env) pull() {
-	if e.Sync == nil {
-		return
-	}
-	if err := e.Sync.Pull(); err != nil && e.Err != nil {
-		fmt.Fprintln(e.Err, err)
-	}
-}
-
-// commit records a write to the vault and pushes it in the background.
-func (e *Env) commit(page string) {
-	if e.Sync == nil {
-		return
-	}
-	if err := e.Sync.Commit("dl: " + page); err != nil && e.Err != nil {
-		fmt.Fprintln(e.Err, err)
-	}
-}
-
 // loadPage reads a slot's page. A page that cannot be read is shown as
 // empty, with a warning: one unreadable page must not stop a listing.
 func (e *Env) loadPage(sl slots.Slot) notes.Page {
@@ -152,14 +130,6 @@ func PageOf(env *Env, cmd cli.Command) error {
 	return nil
 }
 
-// Sync is `dl sync`.
-func Sync(env *Env, cmd cli.Command) error {
-	if env.Sync == nil {
-		return errors.New("notes syncing is not available")
-	}
-	return env.Sync.Sync(env.Out)
-}
-
 // Sessions is --sessions: the Claude sessions of a slot's project, grouped
 // by page the way the browser shows them.
 func Sessions(env *Env, cmd cli.Command) error {
@@ -170,7 +140,6 @@ func Sessions(env *Env, cmd cli.Command) error {
 	if env.Sessions == nil {
 		return errors.New("sessions are not available")
 	}
-	env.pull()
 	page := env.loadPage(sl)
 	listing := env.Sessions.List()
 	if listing.Err != nil {

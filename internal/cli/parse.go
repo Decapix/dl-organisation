@@ -28,8 +28,6 @@ func Parse(argv []string) (Command, error) {
 		return parseInit(argv[1:])
 	case "doctor":
 		return parseDoctor(argv[1:])
-	case "sync":
-		return parseSync(argv[1:])
 	}
 
 	// Rule 1's pre-scan.
@@ -321,19 +319,6 @@ func parseInit(rest []string) (Command, error) {
 		return Command{}, usagef(ActionInit, "unknown shell %q; supported: zsh, bash, fish", rest[0])
 	}
 	return Command{Action: ActionInit, Shell: rest[0]}, nil
-}
-
-// parseSync handles `dl sync`.
-func parseSync(rest []string) (Command, error) {
-	for _, tok := range rest {
-		if tok == "-h" || tok == "--help" {
-			return Command{Action: ActionHelp, HelpFor: ActionSync}, nil
-		}
-	}
-	if len(rest) != 0 {
-		return Command{}, usagef(ActionSync, "sync takes no arguments")
-	}
-	return Command{Action: ActionSync}, nil
 }
 
 // parseDoctor handles `dl doctor`.

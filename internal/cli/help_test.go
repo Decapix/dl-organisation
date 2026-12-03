@@ -12,7 +12,7 @@ func TestEveryActionHasHelp(t *testing.T) {
 		ActionTUI, ActionCD, ActionSet, ActionSee, ActionEdit, ActionReset,
 		ActionDelete, ActionPath, ActionAbout, ActionRename, ActionSetNote, ActionMove,
 		ActionCompact, ActionDoctor, ActionInit, ActionUpgrade,
-		ActionPage, ActionPageOf, ActionSessions, ActionSync,
+		ActionPage, ActionPageOf, ActionSessions,
 	}
 	for _, a := range actions {
 		// Help falls back to the overview, which would hide a missing
@@ -35,7 +35,7 @@ func TestGlobalHelpListsEveryAction(t *testing.T) {
 	for _, want := range []string{
 		"--cd", "--set", "--list", "--edit", "--reset", "--delete", "--path",
 		"--name", "--note", "--move", "--compact", "--upgrade", "doctor", "init", "--help", "--version",
-		"--page", "--page-of", "--sessions", "sync",
+		"--page", "--page-of", "--sessions",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("global help does not mention %q", want)
