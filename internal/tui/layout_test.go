@@ -64,6 +64,7 @@ func TestTheListScrollsToKeepTheCursorVisible(t *testing.T) {
 	m := New(f)
 	m.exists = func(string) bool { return true }
 	m.slots = f.slots
+	m.pages, _ = f.Pages()
 	m.applyFilter()
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
 	m = updated.(Model)
@@ -92,6 +93,7 @@ func TestSteppingDownScrollsTheWindow(t *testing.T) {
 	m := New(f)
 	m.exists = func(string) bool { return true }
 	m.slots = f.slots
+	m.pages, _ = f.Pages()
 	m.applyFilter()
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
 	m = updated.(Model)
@@ -112,6 +114,7 @@ func TestFilteringRewindsTheWindow(t *testing.T) {
 	m := New(f)
 	m.exists = func(string) bool { return true }
 	m.slots = f.slots
+	m.pages, _ = f.Pages()
 	m.applyFilter()
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
 	m = updated.(Model)
@@ -134,6 +137,7 @@ func TestTheBodyFitsWithoutClamping(t *testing.T) {
 		m := New(f)
 		m.exists = func(string) bool { return true }
 		m.slots = f.slots
+		m.pages, _ = f.Pages()
 		m.applyFilter()
 		updated, _ := m.Update(tea.WindowSizeMsg{Width: size.w, Height: size.h})
 		mm := updated.(Model)

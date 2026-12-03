@@ -14,6 +14,7 @@ func sized(f *fakeSession, w, h int) string {
 	m := New(f)
 	m.exists = func(string) bool { return true }
 	m.slots = f.slots
+	m.pages, _ = f.Pages()
 	m.applyFilter()
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return updated.(Model).View()

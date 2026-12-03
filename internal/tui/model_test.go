@@ -24,6 +24,7 @@ func newTestModel(f *fakeSession) Model {
 	m.exists = func(string) bool { return true }
 	m.slots = f.slots
 	m.groups = f.groups
+	m.pages, _ = f.Pages()
 	m.applyFilter()
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 	return updated.(Model)

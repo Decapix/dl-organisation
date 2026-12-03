@@ -23,6 +23,7 @@ func modelOver(f *fakeSession, w, h int) Model {
 	m := New(f)
 	m.exists = func(string) bool { return true }
 	m.slots = f.slots
+	m.pages, _ = f.Pages()
 	m.groups = f.groups
 	m.applyFilter()
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})

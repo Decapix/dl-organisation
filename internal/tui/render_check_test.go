@@ -32,6 +32,7 @@ func TestRenderOrganize(t *testing.T) {
 	m := New(f)
 	m.exists = func(string) bool { return true }
 	m.slots = f.slots
+	m.pages, _ = f.Pages()
 	m.applyFilter()
 	u, _ := m.Update(tea.WindowSizeMsg{Width: 88, Height: 12})
 	mm := u.(Model)
@@ -68,6 +69,7 @@ func TestRenderHoles(t *testing.T) {
 	m := New(f)
 	m.exists = func(string) bool { return true }
 	m.slots = f.slots
+	m.pages, _ = f.Pages()
 	m.applyFilter()
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 92, Height: 16})
 	mm := updated.(Model)
@@ -94,6 +96,7 @@ func TestRenderRealStore(t *testing.T) {
 	for _, size := range []struct{ w, h int }{{100, 20}, {70, 16}, {50, 10}} {
 		m := New(f)
 		m.slots = f.slots
+		m.pages, _ = f.Pages()
 		m.applyFilter()
 		updated, _ := m.Update(tea.WindowSizeMsg{Width: size.w, Height: size.h})
 		mm := updated.(Model)

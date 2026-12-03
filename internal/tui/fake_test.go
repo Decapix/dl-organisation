@@ -5,6 +5,8 @@ import (
 	"io"
 
 	"github.com/Decapix/dl-organisation/internal/cli"
+	"github.com/Decapix/dl-organisation/internal/notes"
+	"github.com/Decapix/dl-organisation/internal/sessions"
 	"github.com/Decapix/dl-organisation/internal/slots"
 )
 
@@ -23,6 +25,18 @@ type fakeSession struct {
 	slotsErr error
 	// home overrides HomeDir; empty means the default fixture home.
 	home string
+
+	// pages overrides Pages. Nil means one page per slot, holding the
+	// slot's Note: fixtures say what a slot's note reads with Note: "…",
+	// which is shorter than building the page and says the same thing.
+	pages map[int]notes.Page
+
+	listing sessions.Listing // what ListSessions serves
+	opened  []string         // every OpenSession call
+	moved   []string         // every SetSessionPage call, "name -> page"
+	openErr error
+	syncErr error
+	synced  int // SyncNotes calls
 }
 
 func (f *fakeSession) Slots() ([]slots.Slot, error) {
@@ -33,6 +47,34 @@ func (f *fakeSession) Slots() ([]slots.Slot, error) {
 }
 
 func (f *fakeSession) Groups() ([]slots.Group, error) { return f.groups, nil }
+
+func (f *fakeSession) Pages() (map[int]notes.Page, error) {
+	if f.pages != nil {
+		return f.pages, nil
+	}
+	out := map[int]notes.Page{}
+	for _, sl := range f.slots {
+		out[sl.Number] = notes.Page{Path: sl.DefaultPage(), Text: sl.Note}
+	}
+	return out, nil
+}
+
+func (f *fakeSession) SyncNotes() error {
+	f.synced++
+	return f.syncErr
+}
+
+func (f *fakeSession) ListSessions() sessions.Listing { return f.listing }
+
+func (f *fakeSession) OpenSession(name string) error {
+	f.opened = append(f.opened, name)
+	return f.openErr
+}
+
+func (f *fakeSession) SetSessionPage(name, page string) error {
+	f.moved = append(f.moved, name+" -> "+page)
+	return nil
+}
 
 func (f *fakeSession) Run(cmd cli.Command, out io.Writer) error {
 	f.ran = append(f.ran, cmd)

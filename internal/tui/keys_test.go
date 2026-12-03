@@ -17,7 +17,7 @@ func TestMain(m *testing.M) {
 }
 
 // footerKeys is what the always-visible line has to carry. It is not every
-// bound key — the line is already 77 columns — but it is every key you would
+// bound key — the line is already 78 columns — but it is every key you would
 // not otherwise discover. `o organize` shipped missing from it once, which is
 // why this table exists.
 var footerKeys = []struct {
@@ -31,7 +31,7 @@ var footerKeys = []struct {
 	{"o", "organize"},
 	{"a", "add"},
 	{"d", "del"},
-	{"c", "compact"},
+	{"s", "sessions"},
 	{"?", "help"},
 }
 
@@ -47,7 +47,8 @@ func TestEveryFooterKeyIsInTheHints(t *testing.T) {
 // The overlay is the complete list, so it must cover the keys the footer has
 // no room for as well as the ones it shows.
 func TestEveryBoundKeyIsInTheHelpOverlay(t *testing.T) {
-	bound := []string{"⏎", "e", "n", "r", "d", "o", "c", "/", "a", "?", "j k", "g G", "ctrl-u", "q"}
+	bound := []string{"⏎", "e", "n", "r", "d", "o", "c", "/", "a", "?", "j k", "g G", "ctrl-u", "q",
+		"s tab", "p", "R", "esc"}
 	got := renderHelpOverlay()
 	for _, k := range bound {
 		if !strings.Contains(got, k) {

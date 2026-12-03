@@ -19,7 +19,9 @@ type hint struct {
 //
 // The arrows carry no label because they need none, and that is what keeps
 // the rendered line under 80 columns; past that the keys at the end get
-// truncated away, `? help` among them.
+// truncated away, `? help` among them. That budget is also why `c compact`
+// gave its place to `s sessions`: compacting is rare and asks first anyway,
+// and it is still on the ? page.
 var hints = []hint{
 	{"↑↓", ""},
 	{"⏎", "cd"},
@@ -29,7 +31,7 @@ var hints = []hint{
 	{"o", "organize"},
 	{"a", "add"},
 	{"d", "del"},
-	{"c", "compact"},
+	{"s", "sessions"},
 	{"?", "help"},
 }
 
@@ -55,9 +57,9 @@ var helpSections = []helpSection{
 	}},
 	{"ACT ON THE SELECTED SLOT", []helpRow{
 		{"⏎", "cd into it and quit"},
-		{"e", "edit its note in $EDITOR"},
+		{"e", "edit its note (its page) in $EDITOR"},
 		{"n", "rename it"},
-		{"r", "clear its name and note"},
+		{"r", "clear its name, detach its page"},
 		{"d", "delete it"},
 		{"", "on a group's own line, n e d name it, write its"},
 		{"", "description, delete it (its slots stay)"},
@@ -72,6 +74,12 @@ var helpSections = []helpSection{
 		{"d", "delete the slot, or the group (its slots stay)"},
 		{"n e", "name the group under the cursor / edit its note"},
 		{"c", "compact: renumber every slot to close the gaps"},
+	}},
+	{"CLAUDE SESSIONS", []helpRow{
+		{"s tab", "into the slot's sessions (under its note); esc back"},
+		{"⏎", "on a session: open it in a new window, dl stays open"},
+		{"p", "on a session: move it to another step of the project"},
+		{"R", "refresh the sessions and pull the notes"},
 	}},
 	{"OTHER", []helpRow{
 		{"/", "filter by name, path or note"},

@@ -16,17 +16,27 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Decapix/dl-organisation/internal/cli"
+	"github.com/Decapix/dl-organisation/internal/notes"
+	"github.com/Decapix/dl-organisation/internal/sessions"
 	"github.com/Decapix/dl-organisation/internal/slots"
 )
 
-// Session is what the browser needs from the store. actions.Session
-// implements it; the tests use a fake.
+// Session is what the browser needs from the store, the notes vault and the
+// Claude sessions. actions.Session implements it; the tests use a fake.
 type Session interface {
 	Slots() ([]slots.Slot, error)
 	Groups() ([]slots.Group, error)
+	Pages() (map[int]notes.Page, error) // every slot's page, by number
 	Run(cmd cli.Command, out io.Writer) error
 	CurrentDir() string // what `a` would save
 	HomeDir() string    // for shortening paths for display
+
+	// SyncNotes pulls the notes vault. It may take seconds, so the
+	// browser calls it in the background, as it does ListSessions.
+	SyncNotes() error
+	ListSessions() sessions.Listing
+	OpenSession(name string) error
+	SetSessionPage(name, page string) error
 }
 
 // mode is which input the browser is currently taking.
@@ -39,6 +49,8 @@ const (
 	modeConfirm
 	modeOrganize
 	modeHelp
+	modeSessions // the cursor is in the selected slot's sessions
+	modePickPage // choosing the page to move a session to
 )
 
 // Layout constants. Below wideMin the note moves under the list; below
@@ -136,10 +148,11 @@ func notePaneHeight(width, height int) int {
 type Model struct {
 	session Session
 
-	slots  []slots.Slot  // everything the store holds
-	groups []slots.Group // the store's groups, lettered
-	view   []row         // the lines on screen: slots, and the holes between them
-	cursor int           // index into view
+	slots  []slots.Slot       // everything the store holds
+	groups []slots.Group      // the store's groups, lettered
+	pages  map[int]notes.Page // each slot's page in the notes vault
+	view   []row              // the lines on screen: slots, and the holes between them
+	cursor int                // index into view
 
 	// top is the first row of view that is on screen. The list is windowed
 	// rather than drawn whole: a full-screen program that renders more lines
@@ -198,6 +211,22 @@ type Model struct {
 	// so that layout tests can pin the marker column without creating real
 	// directories. Nil means the real filesystem check.
 	exists func(path string) bool
+
+	// listing is every Claude session, fetched once in the background when
+	// the browser opens and again on R; sessLoaded is false until the first
+	// answer arrives. Fetching from the server can take seconds, and the
+	// list is the same for every slot, so it is not refetched per slot.
+	listing    sessions.Listing
+	sessLoaded bool
+
+	// sessCursor is the selected session, an index into the selected
+	// slot's sessions in display order, while mode is modeSessions.
+	sessCursor int
+
+	// pickPages are the pages a session can be moved to — the project's and
+	// its steps' — and pickIdx the one on offer, in modePickPage.
+	pickPages []string
+	pickIdx   int
 }
 
 // New builds a browser over a session. Call Run rather than using this
@@ -223,20 +252,25 @@ func (m Model) slotExists(sl slots.Slot) bool {
 	return sl.Exists()
 }
 
-// Init loads the slots.
-func (m Model) Init() tea.Cmd { return m.reload() }
+// Init loads the slots and their pages at once, and starts the two slow
+// things in the background: pulling the notes from the other machine, and
+// listing the sessions. The list is usable before either answers.
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(m.reload(), m.syncNotes(), m.loadSessions())
+}
 
-// reloadMsg carries a fresh slot list and its groups, or the error that
-// stopped it.
+// reloadMsg carries a fresh slot list, its groups and pages, or the error
+// that stopped it.
 type reloadMsg struct {
 	slots  []slots.Slot
 	groups []slots.Group
+	pages  map[int]notes.Page
 	err    error
 }
 
-// reload re-reads the store. It is a command rather than a direct call so
-// that a save made in another shell is picked up the same way as one made
-// here.
+// reload re-reads the store and the pages. It is a command rather than a
+// direct call so that a save made in another shell is picked up the same
+// way as one made here.
 func (m Model) reload() tea.Cmd {
 	return func() tea.Msg {
 		got, err := m.session.Slots()
@@ -244,8 +278,20 @@ func (m Model) reload() tea.Cmd {
 			return reloadMsg{err: err}
 		}
 		groups, err := m.session.Groups()
-		return reloadMsg{slots: got, groups: groups, err: err}
+		if err != nil {
+			return reloadMsg{err: err}
+		}
+		pages, err := m.session.Pages()
+		return reloadMsg{slots: got, groups: groups, pages: pages, err: err}
 	}
+}
+
+// notesSyncedMsg says the background pull is over.
+type notesSyncedMsg struct{ err error }
+
+// syncNotes pulls the notes vault in the background.
+func (m Model) syncNotes() tea.Cmd {
+	return func() tea.Msg { return notesSyncedMsg{err: m.session.SyncNotes()} }
 }
 
 // selectedRow is the line under the cursor. Its zero value is a row covering
@@ -281,7 +327,7 @@ func (m Model) slotCount() int {
 // filtering is for finding something and an empty slot is not something.
 func (m *Model) applyFilter() {
 	if q := m.filter.Value(); q != "" {
-		m.view = slotRows(filterSlots(m.slots, q))
+		m.view = slotRows(filterSlots(m.slots, m.pages, q))
 	} else {
 		m.view = withGroupHeaders(buildRows(m.slots), m.groups)
 	}
@@ -293,6 +339,22 @@ func (m *Model) applyFilter() {
 // syncNote points the note pane at the selected slot and rewinds it to the
 // top, so moving to another slot never lands you halfway down its note.
 func (m *Model) syncNote() {
+	content, _ := m.paneContent()
+	m.note.SetContent(content)
+	m.note.GotoTop()
+}
+
+// refreshPane redraws the pane in place, keeping its scroll: for changes that
+// are not a move to another slot, such as the sessions arriving.
+func (m *Model) refreshPane() {
+	content, _ := m.paneContent()
+	m.note.SetContent(content)
+}
+
+// paneContent is what the note pane shows for the selected row. For a slot
+// it is the note, then its sessions; lines tells which line of the content
+// each session is on, so the pane can be scrolled to the selected one.
+func (m Model) paneContent() (content string, lines []int) {
 	r := m.selectedRow()
 	// Inside a group, the group's own name and note head the pane: they are
 	// what the slots under the letter have in common.
@@ -316,17 +378,28 @@ func (m *Model) syncNote() {
 		} else {
 			body += "\n" + styleDim.Render("no description — e to write one")
 		}
-		m.note.SetContent(body)
+		return body, nil
 	case r.slot != nil:
-		m.note.SetContent(head + r.slot.Note)
+		text := head
+		if page := m.pages[r.slot.Number]; page.HasNote() {
+			text += notes.Body(page.Text) + "\n"
+		}
+		block, at := m.sessionsBlock(*r.slot)
+		offset := strings.Count(text, "\n")
+		if text != "" {
+			text += "\n"
+			offset++
+		}
+		for _, l := range at {
+			lines = append(lines, l+offset)
+		}
+		return text + block, lines
 	case r.collapsed():
-		m.note.SetContent(fmt.Sprintf("slots %d to %d are empty", r.from, r.to))
+		return fmt.Sprintf("slots %d to %d are empty", r.from, r.to), nil
 	case r.from > 0:
-		m.note.SetContent(fmt.Sprintf("slot %d is empty\n\npress a to save the current directory here", r.from))
-	default:
-		m.note.SetContent("")
+		return fmt.Sprintf("slot %d is empty\n\npress a to save the current directory here", r.from), nil
 	}
-	m.note.GotoTop()
+	return "", nil
 }
 
 // clampCursor keeps the cursor inside the view after it changes size.
@@ -380,8 +453,32 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.slots = msg.slots
 		m.groups = msg.groups
+		m.pages = msg.pages
 		m.applyFilter()
 		return m, nil
+
+	case notesSyncedMsg:
+		// A failed pull is worth a line: the notes on screen may be behind
+		// the other machine's. The list stays usable either way.
+		if msg.err != nil {
+			m.status = msg.err.Error()
+		}
+		return m, m.reload()
+
+	case sessionsMsg:
+		m.listing = msg.listing
+		m.sessLoaded = true
+		m = m.clampSessionCursor()
+		m.refreshPane()
+		return m, nil
+
+	case sessionPageMsg:
+		if msg.err != nil {
+			m.status = msg.err.Error()
+			return m, nil
+		}
+		m.status = fmt.Sprintf("%s is now on %s", msg.name, msg.page)
+		return m, m.loadSessions()
 
 	case editFinishedMsg:
 		if msg.err != nil {
@@ -417,6 +514,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleConfirmKey(msg)
 	case modeOrganize:
 		return m.handleOrganizeKey(msg)
+	case modeSessions:
+		return m.handleSessionsKey(msg)
+	case modePickPage:
+		return m.handlePickPageKey(msg)
 	}
 	return m.handleListKey(msg)
 }
@@ -549,6 +650,12 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "?":
 		m.mode = modeHelp
 		return m, nil
+
+	case "s", "tab":
+		return m.enterSessions()
+
+	case "R":
+		return m.refresh()
 
 	case "enter":
 		return m.jump()

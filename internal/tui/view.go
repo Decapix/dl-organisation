@@ -136,7 +136,7 @@ func (m Model) renderRow(r row, numWidth, nameWidth int) string {
 
 	sl := *r.slot
 	mark := " "
-	if sl.Note != "" {
+	if m.pages[sl.Number].HasNote() {
 		mark = "*"
 	}
 	if m.picked == sl.Number {
@@ -262,6 +262,10 @@ func (m Model) renderFooter() string {
 		default:
 			prompt = styleDim.Render("edit — space move  v select  g group  u ungroup  d delete  n e group name/note  esc leave")
 		}
+	case modeSessions:
+		prompt = styleDim.Render("sessions — ↑↓ pick  ⏎ open in a new window  p move to a step  R refresh  esc back")
+	case modePickPage:
+		prompt = m.pickPrompt()
 	default:
 		prompt = renderHints()
 	}

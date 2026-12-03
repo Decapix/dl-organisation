@@ -5,6 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/Decapix/dl-organisation/internal/notes"
 	"github.com/Decapix/dl-organisation/internal/slots"
 )
 
@@ -17,15 +18,17 @@ func typeString(m Model, s string) Model {
 	return m
 }
 
-func TestMatchesNamePathAndNote(t *testing.T) {
-	sl := slots.Slot{Number: 1, Name: "alpha", Path: "/home/u/projects/api", Note: "retry loop"}
-	for _, q := range []string{"alpha", "ALPHA", "api", "projects", "retry", "loop"} {
-		if !matches(sl, q) {
+// The note searched is the slot's page: what the user wrote, in the vault.
+func TestMatchesNamePathAndPage(t *testing.T) {
+	sl := slots.Slot{Number: 1, Name: "alpha", Path: "/home/u/projects/api"}
+	page := notes.Page{Path: "alpha", Text: "# alpha\n\nretry loop\n- [[étape 2]]\n"}
+	for _, q := range []string{"alpha", "ALPHA", "api", "projects", "retry", "loop", "étape"} {
+		if !matches(sl, page, q) {
 			t.Errorf("matches(%q) = false, want true", q)
 		}
 	}
 	for _, q := range []string{"zzz", "beta"} {
-		if matches(sl, q) {
+		if matches(sl, page, q) {
 			t.Errorf("matches(%q) = true, want false", q)
 		}
 	}
@@ -35,7 +38,7 @@ func TestMatchesNamePathAndNote(t *testing.T) {
 // does on the command line.
 func TestMatchesTheDisplayNameOfAnUnnamedSlot(t *testing.T) {
 	sl := slots.Slot{Number: 1, Path: "/home/u/scraper"}
-	if !matches(sl, "scrap") {
+	if !matches(sl, notes.Page{}, "scrap") {
 		t.Error("an unnamed slot is not matched on its base name")
 	}
 }

@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/Decapix/dl-organisation/internal/notes"
 	"github.com/Decapix/dl-organisation/internal/slots"
 )
 
@@ -22,12 +23,27 @@ func TestTheNotePaneFollowsTheCursor(t *testing.T) {
 	}
 }
 
-func TestTheNotePaneIsEmptyForASlotWithoutOne(t *testing.T) {
+// A slot without a note shows no text above its sessions — in particular
+// not the previous slot's.
+func TestTheNotePaneHasNoNoteForASlotWithoutOne(t *testing.T) {
 	m := newTestModel(&fakeSession{slots: threeSlots()})
 	next, _ := m.Update(key('j')) // slot 2, no note
 	m = next.(Model)
-	if strings.TrimSpace(m.note.View()) != "" {
-		t.Fatalf("note pane = %q, want empty", m.note.View())
+	if got := strings.TrimSpace(m.note.View()); !strings.HasPrefix(got, "sessions") {
+		t.Fatalf("note pane = %q, want the sessions heading first", got)
+	}
+}
+
+// The page's title line is not repeated: the slot's name is already on the
+// row the cursor is on.
+func TestTheNotePaneShowsThePageWithoutItsTitle(t *testing.T) {
+	f := &fakeSession{slots: threeSlots(), pages: map[int]notes.Page{
+		1: {Path: "alpha", Text: "# alpha\n\nthe plan\n"},
+	}}
+	m := newTestModel(f)
+	got := m.note.View()
+	if !strings.Contains(got, "the plan") || strings.Contains(got, "# alpha") {
+		t.Fatalf("note pane = %q, want the page's body without its title", got)
 	}
 }
 
