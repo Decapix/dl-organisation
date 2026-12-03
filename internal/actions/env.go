@@ -16,8 +16,28 @@ import (
 
 	"github.com/Decapix/dl-organisation/internal/cli"
 	"github.com/Decapix/dl-organisation/internal/editor"
+	"github.com/Decapix/dl-organisation/internal/notes"
+	"github.com/Decapix/dl-organisation/internal/sessions"
 	"github.com/Decapix/dl-organisation/internal/slots"
 )
+
+// NoteSync keeps the notes vault in step with the other machine.
+// notes.Syncer implements it; nil means the vault is purely local.
+//
+// Pull and Commit are best effort: their errors are worth a line on stderr
+// and nothing more. Sync is `dl sync`, which reports for real.
+type NoteSync interface {
+	Pull() error
+	Commit(message string) error
+	Sync(out io.Writer) error
+}
+
+// SessionSource lists the Claude sessions and files one under a page.
+// sessions.Source implements it.
+type SessionSource interface {
+	List() sessions.Listing
+	SetPage(name, page string) error
+}
 
 // Env carries everything an action needs from the outside world.
 type Env struct {
@@ -34,6 +54,14 @@ type Env struct {
 
 	Editor editor.Editor
 	Now    func() time.Time // injected so tests get stable timestamps
+
+	// Notes is the vault the slots' notes live in, and Sync keeps it in
+	// step with the other machine (nil: no syncing).
+	Notes notes.Vault
+	Sync  NoteSync
+
+	// Sessions is where --sessions gets the Claude sessions from.
+	Sessions SessionSource
 
 	// Renderer colours the output. Nil means plain text. main hands in one
 	// built on stdout; lipgloss itself drops the colour when stdout is not a
@@ -103,6 +131,14 @@ func Run(env *Env, cmd cli.Command) error {
 		return RenameGroup(env, cmd)
 	case cli.ActionGroupEdit:
 		return EditGroup(env, cmd)
+	case cli.ActionPage:
+		return SetPage(env, cmd)
+	case cli.ActionPageOf:
+		return PageOf(env, cmd)
+	case cli.ActionSessions:
+		return Sessions(env, cmd)
+	case cli.ActionSync:
+		return Sync(env, cmd)
 	}
 	return fmt.Errorf("action %v is not implemented", cmd.Action)
 }

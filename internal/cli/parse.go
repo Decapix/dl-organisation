@@ -28,6 +28,8 @@ func Parse(argv []string) (Command, error) {
 		return parseInit(argv[1:])
 	case "doctor":
 		return parseDoctor(argv[1:])
+	case "sync":
+		return parseSync(argv[1:])
 	}
 
 	// Rule 1's pre-scan.
@@ -46,7 +48,7 @@ func Parse(argv []string) (Command, error) {
 		// which flags were seen
 		cd, set, see, edit, reset, del, path, about, rename, note bool
 		compact, move, long, quiet, version                       bool
-		complete, upgrade                                         bool
+		complete, upgrade, page, pageOf, sessions                 bool
 	)
 
 	// An explicit index rather than a range loop: value-taking flags advance
@@ -115,6 +117,12 @@ func Parse(argv []string) (Command, error) {
 			complete = true
 		case "--upgrade":
 			upgrade = true
+		case "--page":
+			page = true
+		case "--page-of":
+			pageOf = true
+		case "--sessions":
+			sessions = true
 
 		case "-n", "--name":
 			rename = true
@@ -172,6 +180,9 @@ func Parse(argv []string) (Command, error) {
 	countIf(move, ActionMove)
 	countIf(complete, ActionComplete)
 	countIf(upgrade, ActionUpgrade)
+	countIf(page, ActionPage)
+	countIf(pageOf, ActionPageOf)
+	countIf(sessions, ActionSessions)
 	if !set {
 		countIf(edit, ActionEdit)
 		countIf(reset, ActionReset)
@@ -248,7 +259,7 @@ func validate(cmd *Command, pos []string, long, quiet bool) error {
 		if len(pos) == 1 {
 			cmd.Group = pos[0]
 		}
-	case ActionAbout, ActionEdit, ActionReset, ActionDelete, ActionPath:
+	case ActionAbout, ActionEdit, ActionReset, ActionDelete, ActionPath, ActionSessions:
 		if err := want(1, "exactly one slot reference"); err != nil {
 			return err
 		}
@@ -270,6 +281,19 @@ func validate(cmd *Command, pos []string, long, quiet bool) error {
 			return err
 		}
 		cmd.Ref, cmd.Note = pos[0], pos[1]
+	case ActionPage:
+		if len(pos) != 1 && len(pos) != 2 {
+			return usagef(ActionPage, "--page takes a slot reference, and optionally a page")
+		}
+		cmd.Ref = pos[0]
+		if len(pos) == 2 {
+			cmd.Page, cmd.PageSet = pos[1], true
+		}
+	case ActionPageOf:
+		if err := want(1, "exactly one directory"); err != nil {
+			return err
+		}
+		cmd.Dir = pos[0]
 	case ActionMove:
 		if err := want(2, "a slot reference and a target number"); err != nil {
 			return err
@@ -297,6 +321,19 @@ func parseInit(rest []string) (Command, error) {
 		return Command{}, usagef(ActionInit, "unknown shell %q; supported: zsh, bash, fish", rest[0])
 	}
 	return Command{Action: ActionInit, Shell: rest[0]}, nil
+}
+
+// parseSync handles `dl sync`.
+func parseSync(rest []string) (Command, error) {
+	for _, tok := range rest {
+		if tok == "-h" || tok == "--help" {
+			return Command{Action: ActionHelp, HelpFor: ActionSync}, nil
+		}
+	}
+	if len(rest) != 0 {
+		return Command{}, usagef(ActionSync, "sync takes no arguments")
+	}
+	return Command{Action: ActionSync}, nil
 }
 
 // parseDoctor handles `dl doctor`.

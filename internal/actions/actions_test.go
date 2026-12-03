@@ -10,6 +10,7 @@ import (
 
 	"github.com/Decapix/dl-organisation/internal/cli"
 	"github.com/Decapix/dl-organisation/internal/editor"
+	"github.com/Decapix/dl-organisation/internal/notes"
 	"github.com/Decapix/dl-organisation/internal/slots"
 )
 
@@ -32,6 +33,7 @@ func testEnv(t *testing.T) (*Env, *bytes.Buffer, *bytes.Buffer) {
 		Home:   "/home/u",
 		Editor: &editor.Fake{},
 		Now:    func() time.Time { return time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC) },
+		Notes:  notes.Vault{Root: filepath.Join(t.TempDir(), "notes")},
 	}
 	return env, &out, &errb
 }
@@ -63,7 +65,7 @@ func TestCDPrintsTheNote(t *testing.T) {
 	env, out, _ := testEnv(t)
 	dir := t.TempDir()
 	env.CDFile = filepath.Join(t.TempDir(), "cdfile")
-	env.Store.Put(slots.Slot{Number: 7, Path: dir, Note: "fix the retry loop\nthen export to csv"})
+	putWithNote(t, env, slots.Slot{Number: 7, Path: dir, Note: "fix the retry loop\nthen export to csv"})
 
 	if err := Run(env, cli.Command{Action: cli.ActionCD, Ref: "7"}); err != nil {
 		t.Fatal(err)
@@ -138,5 +140,42 @@ func TestPathWorksOnADeadPath(t *testing.T) {
 	}
 	if out.String() != "/gone\n" {
 		t.Fatalf("output = %q", out.String())
+	}
+}
+
+// putWithNote stores a slot the way it looks once its note lives in the
+// notes vault: the slot in the store, its Note written into its page. Tests
+// keep spelling the note as Note: "..." because that says, right in the
+// fixture, what the slot's note reads.
+func putWithNote(t *testing.T, env *Env, sl slots.Slot) {
+	t.Helper()
+	note := sl.Note
+	sl.Note = ""
+	env.Store.Put(sl)
+	if note == "" {
+		return
+	}
+	if err := env.Notes.Append(env.Store.PageOf(sl.Number), sl.DisplayName(), note); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// pageText reads slot n's page.
+func pageText(t *testing.T, env *Env, n int) string {
+	t.Helper()
+	text, err := env.Notes.Read(env.Store.PageOf(n))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return text
+}
+
+// freezeAll fixes every slot's page, as having written its note would.
+func freezeAll(t *testing.T, env *Env) {
+	t.Helper()
+	for n, page := range env.Store.Pages() {
+		sl, _ := env.Store.Get(n)
+		sl.Page = page
+		env.Store.Put(sl)
 	}
 }

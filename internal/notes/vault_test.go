@@ -259,3 +259,29 @@ func TestFreshPage(t *testing.T) {
 		t.Errorf("FreshPage = %q, want api-3", got)
 	}
 }
+
+func TestBody(t *testing.T) {
+	cases := map[string]string{
+		"# total\n\nfix the loop\n\n- [[étape 1]]\n": "fix the loop\n\n- [[étape 1]]",
+		"\n# total\n":           "",
+		"no title\nsecond\n":    "no title\nsecond",
+		"## a section first\nx": "## a section first\nx",
+		"":                      "",
+	}
+	for in, want := range cases {
+		if got := Body(in); got != want {
+			t.Errorf("Body(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A zero Vault must not write pages into the current directory.
+func TestAZeroVaultRefusesToWrite(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := (Vault{}).Append("x", "x", "text"); err == nil {
+		t.Fatal("Append on a zero Vault = nil error")
+	}
+	if entries, _ := os.ReadDir("."); len(entries) != 0 {
+		t.Fatalf("a zero Vault wrote %d entries into the current directory", len(entries))
+	}
+}

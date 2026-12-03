@@ -12,8 +12,14 @@ func TestEveryActionHasHelp(t *testing.T) {
 		ActionTUI, ActionCD, ActionSet, ActionSee, ActionEdit, ActionReset,
 		ActionDelete, ActionPath, ActionAbout, ActionRename, ActionSetNote, ActionMove,
 		ActionCompact, ActionDoctor, ActionInit, ActionUpgrade,
+		ActionPage, ActionPageOf, ActionSessions, ActionSync,
 	}
 	for _, a := range actions {
+		// Help falls back to the overview, which would hide a missing
+		// page; look in the table itself.
+		if _, ok := helpPages[a]; !ok {
+			t.Errorf("no help page for %v", a)
+		}
 		got := Help(a)
 		if strings.TrimSpace(got) == "" {
 			t.Errorf("Help(%v) is empty", a)
@@ -29,6 +35,7 @@ func TestGlobalHelpListsEveryAction(t *testing.T) {
 	for _, want := range []string{
 		"--cd", "--set", "--list", "--edit", "--reset", "--delete", "--path",
 		"--name", "--note", "--move", "--compact", "--upgrade", "doctor", "init", "--help", "--version",
+		"--page", "--page-of", "--sessions", "sync",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("global help does not mention %q", want)

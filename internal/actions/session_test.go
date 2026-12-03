@@ -8,6 +8,7 @@ import (
 
 	"github.com/Decapix/dl-organisation/internal/cli"
 	"github.com/Decapix/dl-organisation/internal/editor"
+	"github.com/Decapix/dl-organisation/internal/notes"
 	"github.com/Decapix/dl-organisation/internal/slots"
 )
 
@@ -21,6 +22,7 @@ func testSession(t *testing.T) *Session {
 		Editor: &editor.Fake{},
 		Now:    func() time.Time { return time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC) },
 		Err:    &bytes.Buffer{},
+		Notes:  notes.Vault{Root: filepath.Join(home, "notes")},
 	}
 }
 

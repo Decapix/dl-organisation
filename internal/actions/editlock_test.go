@@ -50,29 +50,35 @@ func seedSlot(t *testing.T, s *Session, sl slots.Slot) {
 	st.Close()
 }
 
-func slotNote(t *testing.T, s *Session, n int) (string, bool) {
+// sessionPage reads slot n's page through a fresh store, the way another
+// shell would see it.
+func sessionPage(t *testing.T, s *Session, n int) (page, text string) {
 	t.Helper()
 	st, err := slots.Open(s.Dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sl, ok := st.Get(n)
-	return sl.Note, ok
+	page = st.PageOf(n)
+	text, err = s.Notes.Read(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return page, text
 }
 
 // The regression test for the hang: `dl 6 -e` in one shell blocked for as
 // long as an editor opened from another dl stayed open, with no message,
 // because the exclusive lock was taken before the editor ran and released
 // only after it exited. The editor is interactive and may stay open for an
-// hour; the lock must only cover the write that follows it.
+// hour; the lock must not be held while it is.
 func TestEditRunsTheEditorWithoutTheLock(t *testing.T) {
 	s := testSession(t)
-	seedSlot(t, s, slots.Slot{Number: 6, Path: "/tmp/x", Note: "before"})
+	seedSlot(t, s, slots.Slot{Number: 6, Name: "proj", Path: "/tmp/x"})
 
 	var freeWhileOpen bool
-	s.Editor = &editor.Fake{Hook: func(initial string) (string, error) {
+	s.Editor = &editor.Fake{FileHook: func(path string) error {
 		freeWhileOpen = lockIsFree(t, s.Dir)
-		return "after", nil
+		return os.WriteFile(path, []byte("# proj\n\nafter\n"), 0o644)
 	}}
 
 	var out bytes.Buffer
@@ -82,8 +88,8 @@ func TestEditRunsTheEditorWithoutTheLock(t *testing.T) {
 	if !freeWhileOpen {
 		t.Fatal("the store lock was held while the editor was open; every other dl would block")
 	}
-	if note, _ := slotNote(t, s, 6); note != "after" {
-		t.Fatalf("Note = %q after the edit, want %q", note, "after")
+	if _, text := sessionPage(t, s, 6); !strings.Contains(text, "after") {
+		t.Fatalf("page = %q after the edit, want the editor's text", text)
 	}
 	if !strings.Contains(out.String(), "slot 6 note saved") {
 		t.Fatalf("output = %q", out.String())
@@ -93,14 +99,12 @@ func TestEditRunsTheEditorWithoutTheLock(t *testing.T) {
 // `dl -s 6 -e` runs the same editor and had the same hang.
 func TestSetWithEditRunsTheEditorWithoutTheLock(t *testing.T) {
 	s := testSession(t)
-	seedSlot(t, s, slots.Slot{Number: 6, Path: "/tmp/x", Note: "before"})
+	seedSlot(t, s, slots.Slot{Number: 6, Name: "proj", Path: "/tmp/x"})
 
 	var freeWhileOpen bool
-	var seen string
-	s.Editor = &editor.Fake{Hook: func(initial string) (string, error) {
-		seen = initial
+	s.Editor = &editor.Fake{FileHook: func(path string) error {
 		freeWhileOpen = lockIsFree(t, s.Dir)
-		return "after", nil
+		return os.WriteFile(path, []byte("# proj\n\nafter\n"), 0o644)
 	}}
 
 	var out bytes.Buffer
@@ -110,74 +114,38 @@ func TestSetWithEditRunsTheEditorWithoutTheLock(t *testing.T) {
 	if !freeWhileOpen {
 		t.Fatal("the store lock was held while the editor was open; every other dl would block")
 	}
-	if seen != "before" {
-		t.Fatalf("editor was handed %q, want the existing note", seen)
-	}
 	st, _ := slots.Open(s.Dir)
 	got, _ := st.Get(6)
-	if got.Note != "after" || got.Path != s.Cwd {
-		t.Fatalf("slot 6 = %+v, want note %q and path %q", got, "after", s.Cwd)
+	if got.Path != s.Cwd {
+		t.Fatalf("slot 6 = %+v, want path %q", got, s.Cwd)
+	}
+	if _, text := sessionPage(t, s, 6); !strings.Contains(text, "after") {
+		t.Fatalf("page = %q, want the editor's text", text)
 	}
 }
 
-// Without the lock, the world can change while the editor is open. The slot
-// being deleted underneath is the one case where saving would resurrect it;
-// refuse, and show the text so it is not lost.
-func TestEditRefusesToSaveIntoASlotDeletedWhileEditing(t *testing.T) {
+// The page is fixed in the slot before the editor opens, so renaming the
+// slot from another shell meanwhile — which would otherwise change its
+// default page — cannot leave the note just typed behind.
+func TestEditFixesThePageBeforeTheEditorOpens(t *testing.T) {
 	s := testSession(t)
-	seedSlot(t, s, slots.Slot{Number: 6, Path: "/tmp/x", Note: "before"})
+	seedSlot(t, s, slots.Slot{Number: 6, Name: "proj", Path: "/tmp/x"})
 
-	s.Editor = &editor.Fake{Hook: func(initial string) (string, error) {
-		// Another shell runs `dl -d 6` meanwhile. If the lock were held this
-		// would deadlock and the test would time out.
+	s.Editor = &editor.Fake{FileHook: func(path string) error {
 		other := testSession(t)
-		other.Dir = s.Dir
-		if err := other.Run(cli.Command{Action: cli.ActionDelete, Ref: "6"}, &bytes.Buffer{}); err != nil {
-			t.Fatalf("delete from another shell: %v", err)
-		}
-		return "the text I typed", nil
-	}}
-
-	var out bytes.Buffer
-	err := s.Run(cli.Command{Action: cli.ActionEdit, Ref: "6"}, &out)
-	if err == nil {
-		t.Fatal("edit = nil error on a slot deleted meanwhile, want an error")
-	}
-	if !strings.Contains(err.Error(), "deleted") {
-		t.Fatalf("error = %q, want it to say the slot was deleted", err)
-	}
-	if _, ok := slotNote(t, s, 6); ok {
-		t.Fatal("slot 6 was recreated by the edit, want it to stay deleted")
-	}
-	if errb := s.Err.(*bytes.Buffer).String(); !strings.Contains(errb, "the text I typed") {
-		t.Fatalf("stderr = %q, want the unsaved text so the user can recover it", errb)
-	}
-}
-
-// A note changed elsewhere while the editor was open is replaced — the user
-// just typed this version and expects it saved — but they are told.
-func TestEditWarnsWhenTheNoteChangedWhileEditing(t *testing.T) {
-	s := testSession(t)
-	seedSlot(t, s, slots.Slot{Number: 6, Path: "/tmp/x", Note: "before"})
-
-	s.Editor = &editor.Fake{Hook: func(initial string) (string, error) {
-		other := testSession(t)
-		other.Dir = s.Dir
-		cmd := cli.Command{Action: cli.ActionSetNote, Ref: "6", Note: "changed elsewhere"}
+		other.Dir, other.Notes = s.Dir, s.Notes
+		cmd := cli.Command{Action: cli.ActionRename, Ref: "6", Name: "renamed"}
 		if err := other.Run(cmd, &bytes.Buffer{}); err != nil {
-			t.Fatalf("set note from another shell: %v", err)
+			t.Fatalf("rename from another shell: %v", err)
 		}
-		return "mine", nil
+		return os.WriteFile(path, []byte("# proj\n\ntyped\n"), 0o644)
 	}}
-
 	if err := s.Run(cli.Command{Action: cli.ActionEdit, Ref: "6"}, &bytes.Buffer{}); err != nil {
 		t.Fatalf("edit: %v", err)
 	}
-	if note, _ := slotNote(t, s, 6); note != "mine" {
-		t.Fatalf("Note = %q, want the editor's version %q", note, "mine")
-	}
-	if errb := s.Err.(*bytes.Buffer).String(); !strings.Contains(errb, "changed") {
-		t.Fatalf("stderr = %q, want a warning that the note changed meanwhile", errb)
+	page, text := sessionPage(t, s, 6)
+	if page != "proj" || !strings.Contains(text, "typed") {
+		t.Fatalf("slot 6 now reads page %q = %q, want page proj with the typed note", page, text)
 	}
 }
 
@@ -196,30 +164,6 @@ func TestSessionSaysSoWhenWaitingForTheLock(t *testing.T) {
 
 	if err := s.Run(cli.Command{Action: cli.ActionSet, Ref: "1"}, &bytes.Buffer{}); err != nil {
 		t.Fatalf("set: %v", err)
-	}
-	if errb := s.Err.(*bytes.Buffer).String(); !strings.Contains(errb, "waiting") {
-		t.Fatalf("stderr = %q, want a line saying dl is waiting for the lock", errb)
-	}
-}
-
-// The write after the editor goes through the same notice.
-func TestEditSaysSoWhenWaitingForTheLockAfterTheEditor(t *testing.T) {
-	s := testSession(t)
-	seedSlot(t, s, slots.Slot{Number: 6, Path: "/tmp/x", Note: "before"})
-	s.Editor = &editor.Fake{Hook: func(string) (string, error) {
-		holder, err := slots.OpenForUpdate(s.Dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		go func() {
-			time.Sleep(50 * time.Millisecond)
-			holder.Close()
-		}()
-		return "after", nil
-	}}
-
-	if err := s.Run(cli.Command{Action: cli.ActionEdit, Ref: "6"}, &bytes.Buffer{}); err != nil {
-		t.Fatalf("edit: %v", err)
 	}
 	if errb := s.Err.(*bytes.Buffer).String(); !strings.Contains(errb, "waiting") {
 		t.Fatalf("stderr = %q, want a line saying dl is waiting for the lock", errb)

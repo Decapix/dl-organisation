@@ -31,7 +31,7 @@ func TestSeeLayout(t *testing.T) {
 	env, out, _ := testEnv(t)
 	allPathsExist(env)
 	// Home is /home/u in testEnv, so these paths shorten to ~/...
-	env.Store.Put(slots.Slot{Number: 7, Name: "exam42", Path: "/home/u/work", Note: "a note"})
+	putWithNote(t, env, slots.Slot{Number: 7, Name: "exam42", Path: "/home/u/work", Note: "a note"})
 	env.Store.Put(slots.Slot{Number: 12, Name: "scraping", Path: "/home/u/scrape"})
 
 	if err := Run(env, cli.Command{Action: cli.ActionSee}); err != nil {
@@ -63,7 +63,7 @@ func TestSeeMarksADeadPath(t *testing.T) {
 	env, out, _ := testEnv(t)
 	// A note AND a dead path: the dead marker wins.
 	env.Exists = func(p string) bool { return p != "/gone" }
-	env.Store.Put(slots.Slot{Number: 1, Name: "gone", Path: "/gone", Note: "n"})
+	putWithNote(t, env, slots.Slot{Number: 1, Name: "gone", Path: "/gone", Note: "n"})
 	env.Store.Put(slots.Slot{Number: 2, Name: "here", Path: "/home/u/here"})
 
 	if err := Run(env, cli.Command{Action: cli.ActionSee}); err != nil {
@@ -95,7 +95,7 @@ func TestSeeFallsBackToTheBasenameForUnnamedSlots(t *testing.T) {
 func TestSeeLong(t *testing.T) {
 	env, out, _ := testEnv(t)
 	allPathsExist(env)
-	env.Store.Put(slots.Slot{Number: 1, Name: "a", Path: "/home/u/a", Note: "line one\nline two"})
+	putWithNote(t, env, slots.Slot{Number: 1, Name: "a", Path: "/home/u/a", Note: "line one\nline two"})
 	env.Store.Put(slots.Slot{Number: 2, Name: "b", Path: "/home/u/b"})
 
 	if err := Run(env, cli.Command{Action: cli.ActionSee, Long: true}); err != nil {
@@ -117,7 +117,7 @@ func TestSeeLong(t *testing.T) {
 func TestSeeLongDoesNotIndentBlankNoteLines(t *testing.T) {
 	env, out, _ := testEnv(t)
 	allPathsExist(env)
-	env.Store.Put(slots.Slot{Number: 1, Name: "a", Path: "/home/u/a", Note: "one\n\ntwo"})
+	putWithNote(t, env, slots.Slot{Number: 1, Name: "a", Path: "/home/u/a", Note: "one\n\ntwo"})
 
 	if err := Run(env, cli.Command{Action: cli.ActionSee, Long: true}); err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestSeeLongDoesNotIndentBlankNoteLines(t *testing.T) {
 
 func TestSeeQuietPrintsFullPathsOnly(t *testing.T) {
 	env, out, _ := testEnv(t)
-	env.Store.Put(slots.Slot{Number: 3, Name: "c", Path: "/home/u/c", Note: "n"})
+	putWithNote(t, env, slots.Slot{Number: 3, Name: "c", Path: "/home/u/c", Note: "n"})
 	env.Store.Put(slots.Slot{Number: 1, Name: "a", Path: "/home/u/a"})
 
 	if err := Run(env, cli.Command{Action: cli.ActionSee, Quiet: true}); err != nil {
@@ -215,8 +215,8 @@ func TestSeeStripesRowsWithTwoColours(t *testing.T) {
 // row and its note read as one block.
 func TestSeeLongStripesRowAndNoteTogether(t *testing.T) {
 	env, out := colourEnv(t)
-	env.Store.Put(slots.Slot{Number: 1, Name: "a", Path: "/home/u", Note: "line one\nline two"})
-	env.Store.Put(slots.Slot{Number: 2, Name: "b", Path: "/home/u", Note: "other"})
+	putWithNote(t, env, slots.Slot{Number: 1, Name: "a", Path: "/home/u", Note: "line one\nline two"})
+	putWithNote(t, env, slots.Slot{Number: 2, Name: "b", Path: "/home/u", Note: "other"})
 	if err := Run(env, cli.Command{Action: cli.ActionSee, Long: true}); err != nil {
 		t.Fatal(err)
 	}

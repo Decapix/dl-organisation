@@ -242,8 +242,15 @@ func (v Vault) Ensure(page, title string) (created bool, err error) {
 	return created, nil
 }
 
+// errNoRoot guards every write: a Vault left zero-valued would otherwise
+// write its pages into whatever the current directory happens to be.
+var errNoRoot = errors.New("no notes directory is set")
+
 // ensureFile writes "# title" into a page's note.md if there is none.
 func (v Vault) ensureFile(page, title string) error {
+	if v.Root == "" {
+		return errNoRoot
+	}
 	if v.Exists(page) {
 		return nil
 	}
@@ -345,6 +352,9 @@ func (v Vault) FreshPage(base string) string {
 // appendRaw appends block to a page whose current text is cur, first ending
 // cur's last line if it was left open.
 func (v Vault) appendRaw(page, cur, block string) error {
+	if v.Root == "" {
+		return errNoRoot
+	}
 	if cur != "" && !strings.HasSuffix(cur, "\n") {
 		block = "\n" + block
 	}
@@ -372,4 +382,36 @@ func joinPage(page, name string) string {
 		return name
 	}
 	return page + "/" + name
+}
+
+// Importer binds Import to this machine's name and today's date, which is
+// the shape slots.MigratePages asks for.
+type Importer struct {
+	Vault Vault
+	Host  string
+	Date  string // YYYY-MM-DD
+}
+
+// Import implements slots.PageImporter.
+func (i Importer) Import(page, title, note string) error {
+	return i.Vault.Import(page, title, note, i.Host, i.Date)
+}
+
+// Body is a page's text as dl prints it: without the "# title" line it
+// starts with, and without blank lines at either end. Every place dl shows a
+// page already names the slot it belongs to, so the title would only say it
+// twice.
+func Body(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		t := strings.TrimSpace(line)
+		if t == "" {
+			continue
+		}
+		if strings.HasPrefix(t, "# ") {
+			lines = lines[i+1:]
+		}
+		break
+	}
+	return strings.Trim(strings.Join(lines, "\n"), "\n\r\t ")
 }

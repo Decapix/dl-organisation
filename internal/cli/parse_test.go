@@ -71,6 +71,21 @@ func TestParseTable(t *testing.T) {
 		{"version", []string{"--version"}, Command{Action: ActionVersion}},
 		{"upgrade", []string{"--upgrade"}, Command{Action: ActionUpgrade}},
 
+		{"page prints", []string{"--page", "7"}, Command{Action: ActionPage, Ref: "7"}},
+		{"page sets", []string{"--page", "7", "total/étape 2"},
+			Command{Action: ActionPage, Ref: "7", Page: "total/étape 2", PageSet: true}},
+		{"page set to empty resets it", []string{"--page", "7", ""},
+			Command{Action: ActionPage, Ref: "7", PageSet: true}},
+		{"page help", []string{"--page", "-h"}, Command{Action: ActionHelp, HelpFor: ActionPage}},
+		{"page of a directory", []string{"--page-of", "/srv/total/src"},
+			Command{Action: ActionPageOf, Dir: "/srv/total/src"}},
+		{"sessions", []string{"--sessions", "total"}, Command{Action: ActionSessions, Ref: "total"}},
+		{"sync", []string{"sync"}, Command{Action: ActionSync}},
+		{"sync help", []string{"sync", "--help"}, Command{Action: ActionHelp, HelpFor: ActionSync}},
+		// Like doctor, sync is a word only in first position, so a slot
+		// named sync stays reachable.
+		{"a slot named sync", []string{"-c", "sync"}, Command{Action: ActionCD, Ref: "sync"}},
+
 		{"global help", []string{"-h"}, Command{Action: ActionHelp, HelpFor: ActionTUI}},
 		{"global help long", []string{"--help"}, Command{Action: ActionHelp, HelpFor: ActionTUI}},
 		{"action help", []string{"-s", "-h"}, Command{Action: ActionHelp, HelpFor: ActionSet}},
@@ -125,6 +140,11 @@ func TestParseErrors(t *testing.T) {
 		{"long form outside see", []string{"-s", "-v"}},
 		{"quiet outside see", []string{"-c", "7", "-q"}},
 		{"flag bundling is not supported", []string{"-sl"}},
+		{"page without a ref", []string{"--page"}},
+		{"page with too much", []string{"--page", "7", "a", "b"}},
+		{"page-of without a dir", []string{"--page-of"}},
+		{"sessions without a ref", []string{"--sessions"}},
+		{"sync takes no arguments", []string{"sync", "now"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

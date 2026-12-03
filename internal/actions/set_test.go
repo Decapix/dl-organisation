@@ -48,7 +48,7 @@ func TestSetWithNoRefUsesTheFirstFreeSlot(t *testing.T) {
 // a slot must keep the name and the note.
 func TestSetKeepsTheNameAndNoteOnOverwrite(t *testing.T) {
 	env, out, _ := testEnv(t)
-	env.Store.Put(slots.Slot{Number: 7, Name: "exam42", Path: "/old/path", Note: "where I left off"})
+	putWithNote(t, env, slots.Slot{Number: 7, Name: "exam42", Path: "/old/path", Note: "where I left off"})
 
 	if err := Run(env, cli.Command{Action: cli.ActionSet, Ref: "7"}); err != nil {
 		t.Fatal(err)
@@ -60,8 +60,8 @@ func TestSetKeepsTheNameAndNoteOnOverwrite(t *testing.T) {
 	if got.Name != "exam42" {
 		t.Fatalf("Name = %q, want it kept", got.Name)
 	}
-	if got.Note != "where I left off" {
-		t.Fatalf("Note = %q, want it kept", got.Note)
+	if text := pageText(t, env, 7); !strings.Contains(text, "where I left off") {
+		t.Fatalf("page = %q, want the note kept", text)
 	}
 	// The user must be told what moved and that the note survived.
 	if !strings.Contains(out.String(), "/old/path") {
@@ -87,15 +87,23 @@ func TestSetOnTheSamePathIsQuiet(t *testing.T) {
 
 func TestSetWithReset(t *testing.T) {
 	env, _, _ := testEnv(t)
-	env.Store.Put(slots.Slot{Number: 7, Name: "exam42", Path: "/old", Note: "stale"})
+	putWithNote(t, env, slots.Slot{Number: 7, Name: "exam42", Path: "/old", Note: "stale"})
+	freezeAll(t, env)
 
 	err := Run(env, cli.Command{Action: cli.ActionSet, Ref: "7", Reset: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, _ := env.Store.Get(7)
-	if got.Name != "" || got.Note != "" {
-		t.Fatalf("after -r: Name = %q, Note = %q, want both empty", got.Name, got.Note)
+	if got.Name != "" || got.Page != "" {
+		t.Fatalf("after -r: Name = %q, Page = %q, want both empty", got.Name, got.Page)
+	}
+	if text := pageText(t, env, 7); text != "" {
+		t.Fatalf("the slot's page after -r reads %q, want a fresh one", text)
+	}
+	// Detached, not deleted.
+	if !env.Notes.Exists("exam42") {
+		t.Fatal("the old page was deleted")
 	}
 }
 
@@ -112,12 +120,28 @@ func TestSetWithName(t *testing.T) {
 
 func TestSetWithNote(t *testing.T) {
 	env, _, _ := testEnv(t)
-	err := Run(env, cli.Command{Action: cli.ActionSet, Ref: "7", Note: "fix the loop"})
+	err := Run(env, cli.Command{Action: cli.ActionSet, Ref: "7", Name: "loop", Note: "fix the loop"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := env.Store.Get(7); got.Note != "fix the loop" {
-		t.Fatalf("Note = %q", got.Note)
+	got, _ := env.Store.Get(7)
+	if got.Note != "" || got.Page != "loop" {
+		t.Fatalf("slot = %+v, want the note in page loop and nothing inline", got)
+	}
+	if text := pageText(t, env, 7); text != "# loop\n\nfix the loop\n" {
+		t.Fatalf("page = %q", text)
+	}
+}
+
+// -m adds to the note of an occupied slot, like dl -m does.
+func TestSetWithNoteAppends(t *testing.T) {
+	env, _, _ := testEnv(t)
+	putWithNote(t, env, slots.Slot{Number: 7, Name: "loop", Path: "/old", Note: "first"})
+	if err := Run(env, cli.Command{Action: cli.ActionSet, Ref: "7", Note: "second"}); err != nil {
+		t.Fatal(err)
+	}
+	if text := pageText(t, env, 7); text != "# loop\n\nfirst\nsecond\n" {
+		t.Fatalf("page = %q", text)
 	}
 }
 
@@ -125,7 +149,8 @@ func TestSetWithNote(t *testing.T) {
 // place rather than wiping it.
 func TestSetResetThenNameKeepsTheNewName(t *testing.T) {
 	env, _, _ := testEnv(t)
-	env.Store.Put(slots.Slot{Number: 7, Name: "old", Path: "/old", Note: "stale"})
+	putWithNote(t, env, slots.Slot{Number: 7, Name: "old", Path: "/old", Note: "stale"})
+	freezeAll(t, env)
 
 	err := Run(env, cli.Command{Action: cli.ActionSet, Ref: "7", Reset: true, Name: "new"})
 	if err != nil {
@@ -135,26 +160,26 @@ func TestSetResetThenNameKeepsTheNewName(t *testing.T) {
 	if got.Name != "new" {
 		t.Fatalf("Name = %q, want %q", got.Name, "new")
 	}
-	if got.Note != "" {
-		t.Fatalf("Note = %q, want empty", got.Note)
+	if page := env.Store.PageOf(7); page != "new" {
+		t.Fatalf("page = %q, want the new name's", page)
 	}
 }
 
-func TestSetWithEditOpensTheEditorOnTheCurrentNote(t *testing.T) {
+func TestSetWithEditOpensTheEditorOnThePage(t *testing.T) {
 	env, _, _ := testEnv(t)
 	fake := &editor.Fake{Result: "brand new note"}
 	env.Editor = fake
-	env.Store.Put(slots.Slot{Number: 7, Path: "/tmp/cwd", Note: "existing"})
+	putWithNote(t, env, slots.Slot{Number: 7, Name: "proj", Path: "/tmp/cwd", Note: "existing"})
 
 	err := Run(env, cli.Command{Action: cli.ActionSet, Ref: "7", Edit: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fake.Seen != "existing" {
-		t.Fatalf("editor was handed %q, want the existing note", fake.Seen)
+	if fake.Path != env.Notes.File("proj") {
+		t.Fatalf("editor was handed %q, want the page itself", fake.Path)
 	}
-	if got, _ := env.Store.Get(7); got.Note != "brand new note" {
-		t.Fatalf("Note = %q", got.Note)
+	if text := pageText(t, env, 7); text != "brand new note\n" {
+		t.Fatalf("page = %q", text)
 	}
 }
 
@@ -162,14 +187,14 @@ func TestSetWithEditOpensTheEditorOnTheCurrentNote(t *testing.T) {
 func TestSetWithEditKeepsTheNoteWhenTheEditorFails(t *testing.T) {
 	env, _, errb := testEnv(t)
 	env.Editor = &editor.Fake{Err: errors.New("editor exploded")}
-	env.Store.Put(slots.Slot{Number: 7, Path: "/old", Note: "precious"})
+	putWithNote(t, env, slots.Slot{Number: 7, Path: "/old", Note: "precious"})
 
 	if err := Run(env, cli.Command{Action: cli.ActionSet, Ref: "7", Edit: true}); err != nil {
 		t.Fatalf("set should not fail because the editor did: %v", err)
 	}
 	got, _ := env.Store.Get(7)
-	if got.Note != "precious" {
-		t.Fatalf("Note = %q, want it untouched", got.Note)
+	if text := pageText(t, env, 7); !strings.Contains(text, "precious") {
+		t.Fatalf("page = %q, want it untouched", text)
 	}
 	if got.Path != "/tmp/cwd" {
 		t.Fatalf("Path = %q, want the save to have happened anyway", got.Path)

@@ -129,3 +129,29 @@ func TestEditLeavesNoTempFile(t *testing.T) {
 		}
 	}
 }
+
+// A page is edited where it lives: the editor gets the file itself, not a
+// copy, so that it can follow the page's links to its sub-pages.
+func TestEditFileOpensTheFileInPlace(t *testing.T) {
+	page := filepath.Join(t.TempDir(), "total", "note.md")
+	os.MkdirAll(filepath.Dir(page), 0o755)
+	os.WriteFile(page, []byte("# total\n"), 0o644)
+	script := writeScript(t, `printf 'edited in %s\n' "$1" >> "$1"`)
+	e := OS{Getenv: fakeEnv(map[string]string{"EDITOR": script})}
+
+	if err := e.EditFile(page); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(page)
+	if want := "# total\nedited in " + page + "\n"; string(raw) != want {
+		t.Fatalf("page = %q, want %q", raw, want)
+	}
+}
+
+func TestEditFileReturnsAnErrorWhenTheEditorFails(t *testing.T) {
+	script := writeScript(t, `exit 3`)
+	e := OS{Getenv: fakeEnv(map[string]string{"EDITOR": script})}
+	if err := e.EditFile(filepath.Join(t.TempDir(), "x")); err == nil {
+		t.Fatal("EditFile() = nil error after a non-zero editor exit")
+	}
+}

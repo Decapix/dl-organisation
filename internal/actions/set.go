@@ -11,54 +11,54 @@ import (
 //
 // An occupied slot is overwritten without asking — that is the design choice
 // that keeps the common case one command long. What makes it safe is that
-// nothing is ever destroyed implicitly: the name and the note survive the
-// overwrite, and only an explicit -r or --delete removes them.
+// nothing is ever destroyed implicitly: the name and the note's page survive
+// the overwrite, and only an explicit -r or --delete removes them.
+//
+// -m and -e write to the slot's page after the slot is saved, and outside
+// the store's lock: see Edit.
 func Set(env *Env, cmd cli.Command) error {
-	// The editor runs before the write lock is taken, not under it: see
-	// update. It needs the slot it is about to edit, so that one read happens
-	// without the lock; the write below resolves the target again under it.
-	var edited *string
-	if cmd.Edit {
-		number, err := resolveSetTarget(env.Store, cmd.Ref)
-		if err != nil {
-			return err
-		}
-		seed, _ := env.Store.Get(number)
-		text, editErr := env.Editor.Edit(applySetFlags(seed, cmd).Note)
-		if editErr != nil {
-			// A broken editor must not cost the user the save they asked for.
-			fmt.Fprintf(env.Err, "warning: the editor failed, the note is unchanged: %v\n", editErr)
-		} else {
-			edited = &text
-		}
-	}
-
 	var (
 		number       int
 		sl           slots.Slot
 		existed      bool
 		previousPath string
+		page         string
 	)
+	writesPage := cmd.Note != "" || cmd.Edit
 	err := update(env, func(st *slots.Store) error {
 		var err error
 		number, err = resolveSetTarget(st, cmd.Ref)
 		if err != nil {
-			if edited != nil {
-				rescue(env, *edited)
+			if cmd.Note != "" {
+				rescue(env, cmd.Note)
 			}
 			return err
 		}
 		sl, existed = st.Get(number)
 		previousPath = sl.Path
+		oldPage := st.PageOf(number)
 
+		// An unnamed slot's default page is its directory's name, so
+		// moving it would move it off its note. A page with something in
+		// it is fixed first, as Rename does.
+		if existed && sl.Page == "" && !cmd.Reset && env.Notes.Exists(oldPage) {
+			sl.Page = oldPage
+		}
 		sl = applySetFlags(sl, cmd)
 		sl.Number = number
 		sl.Path = env.Cwd
 		sl.Updated = env.now()
-		if edited != nil {
-			sl.Note = *edited
-		}
 		st.Put(sl)
+		if cmd.Reset && existed {
+			detachPage(env, st, number, oldPage)
+			sl, _ = st.Get(number)
+		}
+		page = st.PageOf(number)
+		// A page about to be written is fixed first: see freezePage.
+		if writesPage && sl.Page == "" {
+			sl.Page = page
+			st.Put(sl)
+		}
 		return nil
 	})
 	if err != nil {
@@ -69,25 +69,37 @@ func Set(env *Env, cmd cli.Command) error {
 	// Only report a replacement when something actually moved.
 	if existed && previousPath != "" && previousPath != sl.Path {
 		fmt.Fprintf(env.Out, "  was %s\n", slots.ShortPath(previousPath, env.Home))
-		if !cmd.Reset && (sl.Name != "" || sl.HasNote()) {
+		if !cmd.Reset && (sl.Name != "" || env.Notes.Exists(page)) {
 			fmt.Fprintf(env.Out, "  name and note kept — dl -e %d to update, dl -s %d -r to start clean\n",
 				number, number)
+		}
+	}
+
+	if cmd.Note != "" {
+		if err := appendToPage(env, page, sl.DisplayName(), cmd.Note); err != nil {
+			// The slot is saved; only the note is missing, and rescue has
+			// printed it.
+			fmt.Fprintf(env.Err, "warning: the note could not be added: %v\n", err)
+		}
+	}
+	if cmd.Edit {
+		if err := editPage(env, page, sl.DisplayName()); err != nil {
+			// A broken editor must not cost the user the save they asked for.
+			fmt.Fprintf(env.Err, "warning: %v; the slot is saved\n", err)
 		}
 	}
 	return nil
 }
 
-// applySetFlags applies -r, -n and -m to a slot, in that order: -r runs first
-// so that a -n or -m in the same command survives it.
+// applySetFlags applies -r and -n to a slot, in that order: -r runs first
+// so that a -n in the same command survives it. -r detaches the page too;
+// Set gives the slot a fresh one if the default would lead back to it.
 func applySetFlags(sl slots.Slot, cmd cli.Command) slots.Slot {
 	if cmd.Reset {
-		sl.Name, sl.Note = "", ""
+		sl.Name, sl.Note, sl.Page = "", "", ""
 	}
 	if cmd.Name != "" {
 		sl.Name = cmd.Name
-	}
-	if cmd.Note != "" {
-		sl.Note = cmd.Note
 	}
 	return sl
 }

@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
@@ -20,6 +21,8 @@ import (
 	"github.com/Decapix/dl-organisation/internal/actions"
 	"github.com/Decapix/dl-organisation/internal/cli"
 	"github.com/Decapix/dl-organisation/internal/editor"
+	"github.com/Decapix/dl-organisation/internal/notes"
+	"github.com/Decapix/dl-organisation/internal/sessions"
 	"github.com/Decapix/dl-organisation/internal/shellinit"
 	"github.com/Decapix/dl-organisation/internal/slots"
 	"github.com/Decapix/dl-organisation/internal/tui"
@@ -95,7 +98,9 @@ func run(argv []string) int {
 	}
 
 	if err := runStoreCommand(cmd); err != nil {
-		fmt.Fprintf(os.Stderr, "dl: %v\n", err)
+		if !errors.Is(err, actions.ErrSilent) {
+			fmt.Fprintf(os.Stderr, "dl: %v\n", err)
+		}
 		return exitFailure
 	}
 	return exitOK
@@ -134,6 +139,11 @@ func runStoreCommand(cmd cli.Command) error {
 			n, pluralS(n))
 	}
 
+	vault := notes.Vault{Root: notes.DefaultRoot(os.Getenv, home)}
+	syncer := notes.Syncer{Root: vault.Root, Git: notes.OSGit{}}
+	host := shortHostname()
+	migratePages(dir, vault, syncer, host, home)
+
 	cwd, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("locate the current directory: %w", err)
@@ -150,6 +160,15 @@ func runStoreCommand(cmd cli.Command) error {
 		// Built on stdout so that lipgloss decides about colour from the
 		// real terminal: a pipe or NO_COLOR gets plain text.
 		Renderer: lipgloss.NewRenderer(os.Stdout),
+		Notes:    vault,
+		Sync:     syncer,
+		Sessions: sessions.Source{
+			Host: os.Getenv("DL_SESSIONS_HOST"),
+			Self: host,
+			Home: home,
+			Run:  sessions.OSRunner{},
+		},
+		Opener: sessions.Opener{Cmd: os.Getenv("DL_OPEN_CMD"), Home: home},
 	}
 
 	// A bare `dl` opens the browser. It is not a store command, so it does
@@ -159,6 +178,46 @@ func runStoreCommand(cmd cli.Command) error {
 		return tui.Run(session, os.Stdout)
 	}
 	return session.Run(cmd, os.Stdout)
+}
+
+// migratePages moves the notes still stored inline in slots.json into the
+// notes vault, the first time a version that has the vault runs. It is a
+// single read of the store when there is nothing to move.
+//
+// It pulls first: if the other machine migrated already, its pages are
+// then here, and this machine's notes for the same projects are added to
+// them under a heading instead of clashing with them in git.
+func migratePages(dir string, vault notes.Vault, syncer notes.Syncer, host, home string) {
+	if !slots.NeedsPageMigration(dir) {
+		return
+	}
+	if err := syncer.Pull(); err != nil {
+		fmt.Fprintf(os.Stderr, "dl: %v\n", err)
+	}
+	imp := notes.Importer{Vault: vault, Host: host, Date: time.Now().Format("2006-01-02")}
+	pages, err := slots.MigratePages(dir, imp)
+	if len(pages) > 0 {
+		fmt.Fprintf(os.Stderr, "dl: moved %d note%s into %s (the old store is kept as %s)\n",
+			len(pages), pluralS(len(pages)), slots.ShortPath(vault.Root, home),
+			slots.ShortPath(filepath.Join(dir, slots.PagesBackupName), home))
+		if err := syncer.Commit("dl: import slot notes from " + host); err != nil {
+			fmt.Fprintf(os.Stderr, "dl: %v\n", err)
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "dl: could not move every note into the notes vault: %v\n", err)
+	}
+}
+
+// shortHostname is this machine's name without its domain, as hostname -s
+// prints it.
+func shortHostname() string {
+	h, err := os.Hostname()
+	if err != nil {
+		return "unknown"
+	}
+	short, _, _ := strings.Cut(h, ".")
+	return short
 }
 
 // helpPointer renders the action name for the "see: dl ... --help" line.

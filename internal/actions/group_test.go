@@ -220,7 +220,7 @@ func TestGroupNameSurvivesRenumbering(t *testing.T) {
 func TestCDIntoAGroupedSlotPrintsTheGroupFirst(t *testing.T) {
 	env, out, _ := testEnv(t)
 	env.CDFile = t.TempDir() + "/cd"
-	env.Store.Put(slots.Slot{Number: 1, Name: "api", Path: t.TempDir(), Note: "fix the retry loop"})
+	putWithNote(t, env, slots.Slot{Number: 1, Name: "api", Path: t.TempDir(), Note: "fix the retry loop"})
 	env.Store.Put(slots.Slot{Number: 2, Name: "front", Path: t.TempDir()})
 	Run(env, cli.Command{Action: cli.ActionGroup, Ref: "1", To: "2"})
 	Run(env, cli.Command{Action: cli.ActionGroupName, Ref: "1", Name: "work"})

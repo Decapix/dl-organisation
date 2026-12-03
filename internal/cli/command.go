@@ -19,7 +19,7 @@ const (
 	ActionPath                   // dl -p <ref>
 	ActionAbout                  // dl -a <ref>
 	ActionRename                 // dl -n <ref> <name>
-	ActionSetNote                // dl -m <ref> <text>
+	ActionSetNote                // dl -m <ref> <text>: append to the page
 	ActionMove                   // dl --move <ref> <to>
 	ActionCompact                // dl --compact
 	ActionDoctor                 // dl doctor
@@ -28,6 +28,10 @@ const (
 	ActionVersion                // dl --version
 	ActionComplete               // dl --complete; plumbing for shell tab completion
 	ActionUpgrade                // dl --upgrade
+	ActionPage                   // dl --page <ref> [page]
+	ActionPageOf                 // dl --page-of <dir>
+	ActionSessions               // dl --sessions <ref>
+	ActionSync                   // dl sync
 
 	// The browser builds these two itself; the command line has no flag for
 	// them, because a group is something you draw while looking at the list.
@@ -78,6 +82,14 @@ func (a Action) String() string {
 		return "--complete"
 	case ActionUpgrade:
 		return "--upgrade"
+	case ActionPage:
+		return "--page"
+	case ActionPageOf:
+		return "--page-of"
+	case ActionSessions:
+		return "--sessions"
+	case ActionSync:
+		return "sync"
 	case ActionGroup:
 		return "group"
 	case ActionUngroup:
@@ -95,7 +107,7 @@ type Command struct {
 	Action Action
 	Ref    string // slot reference, when the action takes one
 	Name   string // -n value
-	Note   string // -m value
+	Note   string // -m value: a line to append to the page
 	To     string // --move target slot number
 	Edit   bool   // -e alongside -s
 	Reset  bool   // -r alongside -s
@@ -103,6 +115,13 @@ type Command struct {
 	Quiet  bool   // -q on --list
 	Shell  string // `init` argument
 	Group  string // `dl a 7`: the group the ref must belong to; --complete a: the group to complete
+
+	// Page is --page's second operand, and PageSet says there was one:
+	// `dl --page 7` prints the page, `dl --page 7 ""` puts it back to the
+	// default.
+	Page    string
+	PageSet bool
+	Dir     string // --page-of operand
 
 	// HelpFor is the action whose help to print when Action is ActionHelp.
 	// ActionTUI means the global overview.

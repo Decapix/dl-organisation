@@ -1,6 +1,8 @@
-// Package editor runs the user's text editor over a slot's note. The round
-// trip goes through a temp file because that is the only interface every
-// editor agrees on.
+// Package editor runs the user's text editor. A slot's note is a page of the
+// notes vault and is edited in place, so that the editor can follow the
+// page's links to its sub-pages. A group's note still lives in slots.json;
+// its round trip goes through a temp file, because a file is the only
+// interface every editor agrees on.
 package editor
 
 import (
@@ -16,6 +18,10 @@ type Editor interface {
 	// Edit shows initial to the user and returns what they saved. A non-nil
 	// error means the note must be left untouched.
 	Edit(initial string) (string, error)
+
+	// EditFile opens a file in the editor and returns when the editor
+	// exits. Whatever the user saved is already on disk by then.
+	EditFile(path string) error
 }
 
 // Resolve picks the editor command: $DL_EDITOR, then $VISUAL, then $EDITOR,
@@ -72,15 +78,8 @@ func (e OS) Edit(initial string) (string, error) {
 		return "", fmt.Errorf("close temp note: %w", err)
 	}
 
-	// The editor setting may carry arguments, e.g. "code -w" or "emacsclient
-	// -nw", so split it rather than treating it as a bare program name.
-	parts := strings.Fields(Resolve(getenv))
-	cmd := exec.Command(parts[0], append(parts[1:], name)...)
-	cmd.Stdin = orStd(e.Stdin, os.Stdin)
-	cmd.Stdout = orStd(e.Stdout, os.Stdout)
-	cmd.Stderr = orStd(e.Stderr, os.Stderr)
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("editor %q: %w", parts[0], err)
+	if err := e.run(getenv, name); err != nil {
+		return "", err
 	}
 
 	raw, err := os.ReadFile(name)
@@ -90,6 +89,30 @@ func (e OS) Edit(initial string) (string, error) {
 	// Editors add a trailing newline; some users leave blank lines behind.
 	// Neither is content.
 	return strings.TrimRight(string(raw), " \t\r\n"), nil
+}
+
+// EditFile runs the editor on path, attached to the terminal.
+func (e OS) EditFile(path string) error {
+	getenv := e.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	return e.run(getenv, path)
+}
+
+// run starts the resolved editor on a file and waits for it.
+func (e OS) run(getenv func(string) string, file string) error {
+	// The editor setting may carry arguments, e.g. "code -w" or "emacsclient
+	// -nw", so split it rather than treating it as a bare program name.
+	parts := strings.Fields(Resolve(getenv))
+	cmd := exec.Command(parts[0], append(parts[1:], file)...)
+	cmd.Stdin = orStd(e.Stdin, os.Stdin)
+	cmd.Stdout = orStd(e.Stdout, os.Stdout)
+	cmd.Stderr = orStd(e.Stderr, os.Stderr)
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("editor %q: %w", parts[0], err)
+	}
+	return nil
 }
 
 // orStd returns f, or fallback when f is nil.

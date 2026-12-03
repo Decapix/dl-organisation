@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Decapix/dl-organisation/internal/cli"
+	"github.com/Decapix/dl-organisation/internal/notes"
 	"github.com/Decapix/dl-organisation/internal/slots"
 )
 
@@ -36,6 +37,16 @@ func See(env *Env, cmd cli.Command) error {
 
 	fmt.Fprintf(env.Out, "%d slot%s\n\n", len(all), plural(len(all)))
 
+	// The long form prints the notes, so it reads them fresh; the short
+	// form only needs to know which pages say something, and stays instant.
+	if cmd.Long {
+		env.pull()
+	}
+	pages := make(map[int]notes.Page, len(all))
+	for _, sl := range all {
+		pages[sl.Number] = env.loadPage(sl)
+	}
+
 	numWidth, nameWidth := columnWidths(all)
 	// The group column appears only once there is a group to draw, so a
 	// store without any lists exactly as it always did.
@@ -49,7 +60,7 @@ func See(env *Env, cmd cli.Command) error {
 		// under a row take its colour, so a row and its note read as one
 		// block.
 		fmt.Fprintln(env.Out, env.stripe(i, fmt.Sprintf("  %s %s%*d  %-*s  %s",
-			marker(sl, env.exists(sl)),
+			marker(pages[sl.Number], env.exists(sl)),
 			group,
 			numWidth, sl.Number,
 			nameWidth, sl.DisplayName(),
@@ -60,8 +71,8 @@ func See(env *Env, cmd cli.Command) error {
 		}
 		// In long form the note sits under its row, indented past the number
 		// column: 2 (margin) + 1 (marker) + 1 (space) + numWidth + 2.
-		if sl.HasNote() {
-			for _, line := range strings.Split(sl.Note, "\n") {
+		if page := pages[sl.Number]; page.HasNote() {
+			for _, line := range strings.Split(notes.Body(page.Text), "\n") {
 				// A blank line stays blank: indenting it would leave
 				// trailing whitespace in the output.
 				if strings.TrimSpace(line) == "" {
@@ -80,11 +91,11 @@ func See(env *Env, cmd cli.Command) error {
 
 // marker is the one-character state flag at the start of a row. A dead path
 // outranks a note: the broken thing is the one worth spotting.
-func marker(sl slots.Slot, exists bool) string {
+func marker(page notes.Page, exists bool) string {
 	switch {
 	case !exists:
 		return markerDead
-	case sl.HasNote():
+	case page.HasNote():
 		return markerNote
 	default:
 		return markerNone
